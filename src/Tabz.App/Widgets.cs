@@ -1,0 +1,232 @@
+namespace Tabz.App;
+
+internal interface IDesk
+{
+    Palette Theme { get; }
+    AppearanceSettings Appearance { get; }
+    bool Bulk { get; }
+    string? FocusId { get; }
+    bool IsBookmarkSelected(string id);
+    bool IsGroupSelected(string id);
+    Image? PeekFavicon(string? url);
+    void WantFavicon(string url, Control owner, Action<Image?> ready);
+    void Activate(Bookmark bookmark);
+    void CopyBookmark(Bookmark bookmark);
+    void EditBookmark(Bookmark bookmark);
+    void DeleteBookmark(string id);
+    void Reveal(Bookmark bookmark);
+    void Highlight(string id, string? color);
+    void OpenAllGroup(string groupId);
+    void OpenAllSubgroup(string subgroupId);
+    void ToggleGroup(string id);
+    void ToggleSubgroup(string id);
+    void RenameGroup(string id);
+    void RenameSubgroup(string id);
+    void DeleteGroup(string id);
+    void DeleteSubgroup(string id);
+    void AddBookmark(string groupId, string? subgroupId);
+    void AddSubgroup(string groupId);
+    void SetDot(string subgroupId, string color);
+    void SelectBookmark(string id);
+    void SelectGroup(string id);
+    void Focus(string id);
+    void DropBookmark(string bookmarkId, string groupId, string? subgroupId, int index);
+    void DropGroup(string groupId, int index);
+    void DropSubgroup(string subgroupId, int index);
+    void NewGroup();
+}
+
+internal readonly record struct Payload(string Kind, string A, string B)
+{
+    public static void Start(Control control, string kind, string a, string b = "") =>
+        control.DoDragDrop(kind + "|" + a + "|" + b, DragDropEffects.Move);
+
+    public static bool TryRead(DragEventArgs e, out Payload payload)
+    {
+        payload = default;
+        if (e.Data == null) return false;
+        string? text = null;
+        if (e.Data.GetDataPresent(DataFormats.UnicodeText))
+            text = e.Data.GetData(DataFormats.UnicodeText) as string;
+        else if (e.Data.GetDataPresent(DataFormats.Text))
+            text = e.Data.GetData(DataFormats.Text) as string;
+        if (string.IsNullOrEmpty(text)) return false;
+        var parts = text.Split('|');
+        if (parts.Length < 2) return false;
+        payload = new Payload(parts[0], parts[1], parts.Length > 2 ? parts[2] : "");
+        return true;
+    }
+}
+
+internal class QuietButton : Control, IButtonControl
+{
+    private bool _hover;
+    private bool _down;
+
+    public QuietButton()
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+        Cursor = Cursors.Hand;
+        Height = 32;
+        TabStop = true;
+    }
+
+    public string Label { get; set; } = "";
+    public IconKind Icon { get; set; } = IconKind.None;
+    public bool Primary { get; set; }
+    public bool Active { get; set; }
+    public bool Ghost { get; set; } = true;
+    public bool Flat { get; set; }
+    public bool AlignLeft { get; set; }
+    public bool QuietText { get; set; }
+    public Palette? Theme { get; set; }
+    public DialogResult DialogResult { get; set; } = DialogResult.None;
+
+    public void NotifyDefault(bool value)
+    {
+    }
+
+    public void PerformClick() => OnClick(EventArgs.Empty);
+
+    protected override void OnMouseEnter(EventArgs e)
+    {
+        _hover = true;
+        Invalidate();
+        base.OnMouseEnter(e);
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        _hover = false;
+        _down = false;
+        Invalidate();
+        base.OnMouseLeave(e);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left) _down = true;
+        Invalidate();
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        _down = false;
+        Invalidate();
+        base.OnMouseUp(e);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode is Keys.Enter or Keys.Space)
+        {
+            e.Handled = true;
+            OnClick(EventArgs.Empty);
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+        if (DialogResult == DialogResult.None) return;
+        var form = FindForm();
+        if (form != null) form.DialogResult = DialogResult;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var theme = Theme;
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var page = theme?.Page ?? SystemColors.Control;
+        g.Clear(Parent?.BackColor ?? page);
+        var fill = page;
+        var border = theme?.Line ?? SystemColors.ControlDark;
+        var ink = theme?.Ink ?? SystemColors.ControlText;
+        if (Primary || Active)
+        {
+            fill = theme?.Chip ?? Color.Black;
+            ink = theme?.ChipText ?? Color.White;
+            border = fill;
+        }
+        else if (_hover || _down)
+        {
+            fill = theme?.Hover ?? SystemColors.ControlLight;
+        }
+        else if (!Ghost)
+        {
+            fill = theme?.Pill ?? Color.White;
+        }
+        if (!Primary && !Active && QuietText && theme != null) ink = theme.Muted;
+        var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
+        var radius = Primary || Active ? Height / 2f : theme?.Radius ?? 8;
+        if (Icon != IconKind.None && Label.Length == 0) radius = Height / 2f;
+        using (var path = Geo.Round(rect, radius))
+        using (var brush = new SolidBrush(fill))
+        using (var pen = new Pen(border))
+        {
+            g.FillPath(brush, path);
+            if (!Primary && !Active && !(Flat && !_hover)) g.DrawPath(pen, path);
+        }
+        var font = theme?.Ui ?? Font;
+        var textWidth = Label.Length == 0 ? 0 : Ui.Measure(Label, font);
+        var icon = Icon == IconKind.None ? 0 : 16;
+        var gap = Label.Length > 0 && icon > 0 ? 6 : 0;
+        var total = icon + gap + textWidth;
+        var x = AlignLeft ? 12 : Math.Max(8, (Width - total) / 2);
+        if (icon > 0)
+        {
+            Icons.Draw(g, new Rectangle(x, (Height - 16) / 2, 16, 16), Icon, ink, 1.25f);
+            x += icon + gap;
+        }
+        if (Label.Length > 0)
+            TextRenderer.DrawText(g, Label, font, new Rectangle(x, 0, Math.Max(10, Width - x - 6), Height), ink, Ui.TextFlags);
+    }
+}
+
+internal static class CalmMenu
+{
+    public static ContextMenuStrip Create(Palette palette)
+    {
+        var menu = new ContextMenuStrip
+        {
+            Renderer = new ToolStripProfessionalRenderer(new CalmColors(palette)) { RoundedEdges = false },
+            BackColor = palette.Pill,
+            ForeColor = palette.Ink,
+            Font = new Font(palette.Family, 9f, FontStyle.Regular, GraphicsUnit.Point),
+            ShowImageMargin = false,
+            Padding = new Padding(4, 4, 4, 4)
+        };
+        menu.Closed += (_, _) => menu.Dispose();
+        return menu;
+    }
+
+    public static ToolStripMenuItem Item(string text, Action click)
+    {
+        var item = new ToolStripMenuItem(text);
+        item.Click += (_, _) => click();
+        return item;
+    }
+}
+
+internal sealed class CalmColors : ProfessionalColorTable
+{
+    private readonly Palette _palette;
+    public CalmColors(Palette palette) => _palette = palette;
+    public override Color MenuItemSelected => _palette.Hover;
+    public override Color MenuItemSelectedGradientBegin => _palette.Hover;
+    public override Color MenuItemSelectedGradientEnd => _palette.Hover;
+    public override Color MenuItemPressedGradientBegin => _palette.Hover;
+    public override Color MenuItemPressedGradientEnd => _palette.Hover;
+    public override Color MenuItemBorder => _palette.Hover;
+    public override Color MenuBorder => _palette.Line;
+    public override Color ToolStripDropDownBackground => _palette.Pill;
+    public override Color ImageMarginGradientBegin => _palette.Pill;
+    public override Color ImageMarginGradientMiddle => _palette.Pill;
+    public override Color ImageMarginGradientEnd => _palette.Pill;
+    public override Color SeparatorDark => _palette.Line;
+    public override Color SeparatorLight => _palette.Pill;
+}

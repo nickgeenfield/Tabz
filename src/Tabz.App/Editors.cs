@@ -1,0 +1,498 @@
+namespace Tabz.App;
+
+internal sealed class TextField : Panel
+{
+    public TextBox Box { get; }
+
+    public TextField(Palette theme, string cue, bool multiline = false)
+    {
+        Height = multiline ? 72 : 34;
+        BackColor = theme.Input;
+        Padding = new Padding(8, multiline ? 6 : 7, 8, 4);
+        Box = new TextBox
+        {
+            BorderStyle = BorderStyle.None,
+            Dock = DockStyle.Fill,
+            BackColor = theme.Input,
+            ForeColor = theme.Ink,
+            Multiline = multiline,
+            ScrollBars = multiline ? ScrollBars.Vertical : ScrollBars.None
+        };
+        Controls.Add(Box);
+        Native.Cue(Box, cue);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        using var pen = new Pen(Color.FromArgb(210, 210, 214));
+        e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+    }
+}
+
+internal static class Prompts
+{
+    public static string? Ask(IWin32Window owner, Palette theme, string title, string label, string value = "")
+    {
+        using var form = new Form
+        {
+            Text = title,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            ClientSize = new Size(420, 168),
+            BackColor = theme.Page,
+            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point)
+        };
+        var caption = new Label { Text = label, AutoSize = true, ForeColor = theme.Muted, Location = new Point(20, 18) };
+        var field = new TextField(theme, "") { Location = new Point(20, 42), Width = 380 };
+        field.Box.Text = value;
+        var cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel, Width = 96, Height = 34, Location = new Point(196, 112) };
+        var ok = new QuietButton { Label = "Save", Primary = true, Theme = theme, DialogResult = DialogResult.OK, Width = 96, Height = 34, Location = new Point(302, 112) };
+        form.Controls.AddRange(new Control[] { caption, field, cancel, ok });
+        form.AcceptButton = ok;
+        form.CancelButton = cancel;
+        form.Shown += (_, _) => field.Box.SelectAll();
+        return form.ShowDialog(owner) == DialogResult.OK ? field.Box.Text.Trim() : null;
+    }
+
+    public static (string Name, string Color)? AskSubgroup(IWin32Window owner, Palette theme)
+    {
+        using var form = new Form
+        {
+            Text = "New subgroup",
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            ClientSize = new Size(420, 210),
+            BackColor = theme.Page,
+            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point)
+        };
+        var caption = new Label { Text = "Name", AutoSize = true, ForeColor = theme.Muted, Location = new Point(20, 16) };
+        var field = new TextField(theme, "Google") { Location = new Point(20, 38), Width = 380 };
+        var colorLabel = new Label { Text = "Dot", AutoSize = true, ForeColor = theme.Muted, Location = new Point(20, 86) };
+        var selected = "blue";
+        var swatches = new List<Swatch>();
+        var x = 20;
+        foreach (var color in PaletteColors.Dots)
+        {
+            var swatch = new Swatch(theme, color) { Location = new Point(x, 112), Selected = color == selected };
+            var choice = color;
+            swatch.Click += (_, _) =>
+            {
+                selected = choice;
+                foreach (var item in swatches) item.Selected = item.Color == selected;
+            };
+            swatches.Add(swatch);
+            form.Controls.Add(swatch);
+            x += 32;
+        }
+        var cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel, Width = 96, Height = 34, Location = new Point(196, 160) };
+        var ok = new QuietButton { Label = "Add", Primary = true, Theme = theme, DialogResult = DialogResult.OK, Width = 96, Height = 34, Location = new Point(302, 160) };
+        form.Controls.AddRange(new Control[] { caption, field, colorLabel, cancel, ok });
+        form.AcceptButton = ok;
+        form.CancelButton = cancel;
+        if (form.ShowDialog(owner) != DialogResult.OK) return null;
+        var name = field.Box.Text.Trim();
+        if (name.Length == 0) return null;
+        return (name, selected);
+    }
+
+    public static void Tell(IWin32Window owner, Palette theme, string message)
+    {
+        using var form = new Form
+        {
+            Text = "Tabz",
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            ClientSize = new Size(420, 150),
+            BackColor = theme.Page,
+            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point)
+        };
+        var body = new Label { Text = message, ForeColor = theme.Ink, Location = new Point(20, 18), Size = new Size(380, 64) };
+        var ok = new QuietButton { Label = "OK", Primary = true, Theme = theme, DialogResult = DialogResult.OK, Width = 96, Height = 34, Location = new Point(302, 98) };
+        form.Controls.Add(body);
+        form.Controls.Add(ok);
+        form.AcceptButton = ok;
+        form.CancelButton = ok;
+        form.ShowDialog(owner);
+    }
+}
+
+internal sealed class Swatch : Control
+{
+    private readonly Palette _theme;
+    public string ColorName { get; }
+    private bool _selected;
+    public bool Selected
+    {
+        get => _selected;
+        set
+        {
+            _selected = value;
+            Invalidate();
+        }
+    }
+    public string Color => ColorName;
+
+    public Swatch(Palette theme, string color)
+    {
+        _theme = theme;
+        ColorName = color;
+        Size = new Size(22, 22);
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(Parent?.BackColor ?? _theme.Page);
+        var dot = ColorName == "none" ? _theme.Faint : _theme.Dot(ColorName);
+        if (ColorName == "none")
+        {
+            using var pen = new Pen(_theme.Faint, 1.4f);
+            g.DrawEllipse(pen, 2, 2, 16, 16);
+            g.DrawLine(pen, 6, 16, 16, 6);
+        }
+        else
+        {
+            using var brush = new SolidBrush(dot);
+            g.FillEllipse(brush, 3, 3, 15, 15);
+        }
+        if (!Selected) return;
+        using var ring = new Pen(_theme.Ink, 1.4f);
+        g.DrawEllipse(ring, 0.5f, 0.5f, 20, 20);
+    }
+}
+
+internal sealed class BookmarkRequest
+{
+    public required Bookmark Bookmark { get; init; }
+    public required string SpaceId { get; init; }
+    public string? GroupId { get; init; }
+    public string? SubgroupId { get; init; }
+    public string? NewGroupName { get; init; }
+    public bool Delete { get; init; }
+}
+
+internal sealed class BookmarkEditor : Form
+{
+    private readonly Palette _theme;
+    private readonly TabzDocument _document;
+    private readonly bool _editing;
+    private readonly TextField _title;
+    private readonly ComboBox _kind;
+    private readonly TextField _url;
+    private readonly TextField _path;
+    private readonly QuietButton _browse;
+    private readonly TextField _email;
+    private readonly TextField _subject;
+    private readonly TextField _body;
+    private readonly CheckBox _copy;
+    private readonly ComboBox _space;
+    private readonly ComboBox _group;
+    private readonly ComboBox _subgroup;
+    private readonly TextField _newGroup;
+    private readonly Label _error;
+    private readonly List<Swatch> _swatches = new();
+    private string? _highlight;
+    private bool _makingGroup;
+
+    private BookmarkEditor(Palette theme, TabzDocument document, Bookmark? existing, string spaceId, string? groupId, string? subgroupId)
+    {
+        _theme = theme;
+        _document = document;
+        _editing = existing != null;
+        Text = existing == null ? "New bookmark" : "Edit bookmark";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        StartPosition = FormStartPosition.CenterParent;
+        MinimizeBox = false;
+        MaximizeBox = false;
+        ShowInTaskbar = false;
+        ClientSize = new Size(480, 640);
+        BackColor = theme.Page;
+        Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+        _title = new TextField(theme, "Gmail");
+        _kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+        _kind.Items.AddRange(new object[] { "Web", "File", "Folder", "Email" });
+        _url = new TextField(theme, "https://");
+        _path = new TextField(theme, @"C:\Folder\file");
+        _browse = new QuietButton { Label = "Browse", Theme = theme, Width = 96, Height = 34 };
+        _email = new TextField(theme, "name@example.com");
+        _subject = new TextField(theme, "Subject");
+        _body = new TextField(theme, "Message", multiline: true);
+        _copy = new CheckBox { Text = "Show copy button", ForeColor = theme.Ink, BackColor = theme.Page, AutoSize = true };
+        _space = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+        _group = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+        _subgroup = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+        _newGroup = new TextField(theme, "New group name");
+        _error = new Label { ForeColor = Color.FromArgb(176, 64, 80), AutoSize = false, Height = 32 };
+        var x = 18;
+        foreach (var color in new[] { "none" }.Concat(PaletteColors.Highlights))
+        {
+            var swatch = new Swatch(theme, color) { Location = new Point(x, 0) };
+            var chosen = color == "none" ? null : color;
+            swatch.Click += (_, _) =>
+            {
+                _highlight = chosen;
+                foreach (var item in _swatches) item.Selected = item.ColorName == (chosen ?? "none");
+            };
+            _swatches.Add(swatch);
+            x += 30;
+        }
+        _kind.SelectedIndexChanged += (_, _) => Reflow();
+        _space.SelectedIndexChanged += (_, _) => FillGroups();
+        _group.SelectedIndexChanged += (_, _) => FillSubgroups();
+        _browse.Click += (_, _) => Browse();
+        FillSpaces(spaceId);
+        if (existing == null)
+        {
+            _kind.SelectedIndex = 0;
+            _copy.Checked = false;
+        }
+        else
+        {
+            _title.Box.Text = existing.Title;
+            _kind.SelectedIndex = existing.Kind switch
+            {
+                BookmarkKind.File => 1,
+                BookmarkKind.Folder => 2,
+                BookmarkKind.Email => 3,
+                _ => 0
+            };
+            _url.Box.Text = existing.Url;
+            _path.Box.Text = existing.Path;
+            _email.Box.Text = existing.EmailTo;
+            _subject.Box.Text = existing.EmailSubject;
+            _body.Box.Text = existing.EmailBody;
+            _copy.Checked = existing.ShowCopyButton;
+            _highlight = existing.Highlight;
+        }
+        foreach (var swatch in _swatches)
+            swatch.Selected = swatch.ColorName == (_highlight ?? "none");
+        SelectGroup(groupId, subgroupId);
+        var cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel, Width = 96, Height = 34 };
+        var save = new QuietButton { Label = "Save", Primary = true, Theme = theme, Width = 96, Height = 34 };
+        var newer = new QuietButton { Label = "New group", Theme = theme, Width = 110, Height = 34 };
+        QuietButton? delete = null;
+        if (_editing)
+        {
+            delete = new QuietButton { Label = "Delete", Theme = theme, Width = 96, Height = 34 };
+            delete.Click += (_, _) =>
+            {
+                Result = new BookmarkRequest { Bookmark = existing!, SpaceId = CurrentSpace(), Delete = true };
+                DialogResult = DialogResult.OK;
+            };
+        }
+        save.Click += (_, _) => Save(existing?.Id);
+        newer.Click += (_, _) => { _makingGroup = !_makingGroup; Reflow(); };
+        Controls.AddRange(new Control[] { _title, _kind, _url, _path, _browse, _email, _subject, _body, _copy, _space, _group, _subgroup, _newGroup, _error, cancel, save, newer });
+        foreach (var swatch in _swatches) Controls.Add(swatch);
+        if (delete != null) Controls.Add(delete);
+        AcceptButton = save;
+        CancelButton = cancel;
+        Tag = (cancel, save, newer, delete);
+        Reflow();
+    }
+
+    public BookmarkRequest? Result { get; private set; }
+
+    public static BookmarkRequest? Show(IWin32Window owner, Palette theme, TabzDocument document, Bookmark? existing, string spaceId, string? groupId, string? subgroupId)
+    {
+        using var editor = new BookmarkEditor(theme, document, existing, spaceId, groupId, subgroupId);
+        return editor.ShowDialog(owner) == DialogResult.OK ? editor.Result : null;
+    }
+
+    private void Save(string? id)
+    {
+        var draft = new Bookmark
+        {
+            Id = id ?? "",
+            Title = _title.Box.Text,
+            Kind = Kind(),
+            Url = _url.Box.Text,
+            Path = _path.Box.Text,
+            EmailTo = _email.Box.Text,
+            EmailSubject = _subject.Box.Text,
+            EmailBody = _body.Box.Text,
+            Highlight = _highlight,
+            ShowCopyButton = _copy.Checked
+        };
+        var error = BookmarkRules.Validate(draft);
+        if (error != null)
+        {
+            _error.Text = error;
+            return;
+        }
+        var newName = _makingGroup ? _newGroup.Box.Text.Trim() : "";
+        Result = new BookmarkRequest
+        {
+            Bookmark = draft,
+            SpaceId = CurrentSpace(),
+            GroupId = newName.Length > 0 ? null : CurrentGroup(),
+            SubgroupId = newName.Length > 0 ? null : CurrentSubgroup(),
+            NewGroupName = newName.Length > 0 ? newName : null
+        };
+        DialogResult = DialogResult.OK;
+    }
+
+    private BookmarkKind Kind() => _kind.SelectedIndex switch
+    {
+        1 => BookmarkKind.File,
+        2 => BookmarkKind.Folder,
+        3 => BookmarkKind.Email,
+        _ => BookmarkKind.Web
+    };
+
+    private void Browse()
+    {
+        if (Kind() == BookmarkKind.Folder)
+        {
+            using var dialog = new FolderBrowserDialog { Description = "Choose a folder", UseDescriptionForTitle = true };
+            if (dialog.ShowDialog(this) == DialogResult.OK) _path.Box.Text = dialog.SelectedPath;
+            return;
+        }
+        using var files = new OpenFileDialog { Title = "Choose a file" };
+        if (files.ShowDialog(this) == DialogResult.OK) _path.Box.Text = files.FileName;
+    }
+
+    private void FillSpaces(string selected)
+    {
+        _space.Items.Clear();
+        foreach (var space in _document.Spaces)
+            _space.Items.Add(new Choice(space.Id, space.Name));
+        Select(_space, selected);
+        FillGroups();
+    }
+
+    private void FillGroups()
+    {
+        var previous = CurrentGroup();
+        _group.Items.Clear();
+        var space = _document.Spaces.FirstOrDefault(s => s.Id == CurrentSpace());
+        if (space != null)
+        {
+            foreach (var group in space.Groups)
+                _group.Items.Add(new Choice(group.Id, group.Name));
+        }
+        if (_group.Items.Count > 0) Select(_group, previous);
+        FillSubgroups();
+    }
+
+    private void FillSubgroups()
+    {
+        var previous = CurrentSubgroup();
+        _subgroup.Items.Clear();
+        _subgroup.Items.Add(new Choice("", "(No subgroup)"));
+        var group = FindGroup(CurrentGroup());
+        if (group != null)
+        {
+            foreach (var subgroup in group.Subgroups)
+                _subgroup.Items.Add(new Choice(subgroup.Id, subgroup.Name));
+        }
+        Select(_subgroup, string.IsNullOrEmpty(previous) ? "" : previous);
+    }
+
+    private void SelectGroup(string? groupId, string? subgroupId)
+    {
+        if (!string.IsNullOrEmpty(groupId))
+        {
+            var hit = _document.Spaces.SelectMany(s => s.Groups.Select(g => (s, g))).FirstOrDefault(x => x.g.Id == groupId);
+            if (hit.s != null)
+            {
+                Select(_space, hit.s.Id);
+                FillGroups();
+                Select(_group, groupId);
+                FillSubgroups();
+            }
+        }
+        if (subgroupId != null) Select(_subgroup, subgroupId);
+    }
+
+    private static void Select(ComboBox box, string? id)
+    {
+        for (var i = 0; i < box.Items.Count; i++)
+        {
+            if (box.Items[i] is Choice choice && choice.Id == (id ?? ""))
+            {
+                box.SelectedIndex = i;
+                return;
+            }
+        }
+        if (box.Items.Count > 0 && box.SelectedIndex < 0) box.SelectedIndex = 0;
+    }
+
+    private string CurrentSpace() => (_space.SelectedItem as Choice)?.Id ?? "";
+    private string? CurrentGroup() => (_group.SelectedItem as Choice)?.Id;
+    private string? CurrentSubgroup()
+    {
+        var id = (_subgroup.SelectedItem as Choice)?.Id;
+        return string.IsNullOrEmpty(id) ? null : id;
+    }
+
+    private Group? FindGroup(string? id) =>
+        _document.Spaces.SelectMany(s => s.Groups).FirstOrDefault(g => g.Id == id);
+
+    private void Reflow()
+    {
+        var y = 16;
+        Place(_title, 18, y, 444, 34); y += 42;
+        Place(_kind, 18, y, 200, 28); y += 40;
+        var kind = Kind();
+        _url.Visible = kind == BookmarkKind.Web;
+        _path.Visible = kind is BookmarkKind.File or BookmarkKind.Folder;
+        _browse.Visible = _path.Visible;
+        _email.Visible = kind == BookmarkKind.Email;
+        _subject.Visible = kind == BookmarkKind.Email;
+        _body.Visible = kind == BookmarkKind.Email;
+        if (_url.Visible) { Place(_url, 18, y, 444, 34); y += 42; }
+        if (_path.Visible)
+        {
+            Place(_path, 18, y, 340, 34);
+            _browse.SetBounds(366, y, 96, 34);
+            y += 42;
+        }
+        if (_email.Visible)
+        {
+            Place(_email, 18, y, 444, 34); y += 40;
+            Place(_subject, 18, y, 444, 34); y += 40;
+            Place(_body, 18, y, 444, 72); y += 80;
+        }
+        var sx = 18;
+        foreach (var swatch in _swatches)
+        {
+            swatch.SetBounds(sx, y, 22, 22);
+            sx += 30;
+        }
+        y += 36;
+        _copy.SetBounds(18, y, 220, 24); y += 34;
+        Place(_space, 18, y, 210, 28);
+        Place(_group, 240, y, 222, 28); y += 36;
+        _newGroup.Visible = _makingGroup;
+        _subgroup.Visible = !_makingGroup;
+        if (_makingGroup) { Place(_newGroup, 18, y, 444, 34); y += 42; }
+        else { Place(_subgroup, 18, y, 444, 28); y += 36; }
+        _error.SetBounds(18, y, 444, 32); y += 36;
+        var buttons = (ValueTuple<QuietButton, QuietButton, QuietButton, QuietButton?>)Tag!;
+        buttons.Item1.SetBounds(260, y, 96, 34);
+        buttons.Item2.SetBounds(366, y, 96, 34);
+        buttons.Item3.SetBounds(18, y, 110, 34);
+        if (buttons.Item4 != null) buttons.Item4.SetBounds(136, y, 96, 34);
+        ClientSize = new Size(480, y + 56);
+    }
+
+    private static void Place(Control control, int x, int y, int w, int h) => control.SetBounds(x, y, w, h);
+
+    private sealed record Choice(string Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
+}

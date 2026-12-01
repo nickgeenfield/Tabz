@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+*.tmp
+tabz-data.json
+tabz.path
+favicons/
