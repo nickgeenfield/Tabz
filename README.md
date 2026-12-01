@@ -1,6 +1,6 @@
 # Tabz
 
-Tabz 1.0.3 (Build 3) is a portable Windows bookmark launchpad. It keeps a calm multi-column board of groups, optional subgroups, and compact link pills, and it runs from a folder with no installer.
+Tabz 1.0.4 (Build 4) is a portable Windows bookmark launchpad. It keeps a calm multi-column board of groups, optional subgroups, and compact link pills, and it runs from a folder with no installer.
 
 Everything lives in one readable `tabz-data.json` file next to `Tabz.exe` (or in a folder you choose). Favicons are cached in `favicons/` beside that file. The window, taskbar, tray, and top-bar mark use the bookmark icon.
 
@@ -8,7 +8,7 @@ The top bar, left to right: the Tabz mark, a sidebar toggle (board or sidebar), 
 
 ## Run
 
-Unzip `Tabz-Build-3.zip` anywhere on Windows 10 or 11 (64-bit) and start `Tabz.exe`.
+Unzip `Tabz-Build-4.zip` anywhere on Windows 10 or 11 (64-bit) and start `Tabz.exe`.
 
 The first launch can start from a template (Everyday Essentials, Work, or News & Reading). Untick anything you do not want before it is added. The permanent **Main** space cannot be deleted.
 

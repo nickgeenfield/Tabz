@@ -484,9 +484,13 @@ internal sealed class SubgroupHeader : Control
         using var dot = new SolidBrush(theme.Dot(_subgroup.DotColor));
         g.FillEllipse(dot, 4, (Height - 7) / 2f, 7, 7);
         var color = _hover ? theme.Ink : theme.Muted;
-        TextRenderer.DrawText(g, _subgroup.Name, theme.Small, new Rectangle(16, 0, Math.Max(10, Width - 32), Height), color, Ui.TextFlags);
+        var nameWidth = Ui.Measure(_subgroup.Name, theme.Small);
+        TextRenderer.DrawText(g, _subgroup.Name, theme.Small, new Rectangle(16, 0, Math.Max(10, Math.Min(nameWidth + 4, Width - 36)), Height), color, Ui.TextFlags);
         if (_subgroup.Collapsed && !_desk.Bulk)
-            Icons.Draw(g, new Rectangle(Width - 16, 4, 14, 14), IconKind.ChevronRight, theme.Faint, 1.2f);
+        {
+            var chevronX = Math.Min(18 + nameWidth, Math.Max(18, Width - 18));
+            Icons.Draw(g, new Rectangle(chevronX, 4, 14, 14), IconKind.ChevronRight, theme.Faint, 1.6f);
+        }
     }
 }
 
@@ -755,7 +759,7 @@ internal sealed class GroupColumn : Panel
                 break;
             }
         }
-        if (theme.Surface == GroupSurfaceStyle.Separated && !sidebar)
+        if (theme.Surface == GroupSurfaceStyle.Separated && !sidebar && Width < 640)
         {
             var rect = new RectangleF(1, 1, Width - 3, Height - 3);
             using var path = Geo.Round(rect, theme.Radius + 4);
@@ -842,7 +846,6 @@ internal sealed class BoardView : Panel
         Ui.Prepare(this);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         AutoScroll = true;
-        HorizontalScroll.Enabled = false;
         Controls.Add(_canvas);
         Resize += (_, _) => LayoutTiles();
     }
@@ -929,26 +932,30 @@ internal sealed class BoardView : Panel
         var theme = _mode.Desk.Theme;
         var appearance = _mode.Desk.Appearance;
         var gap = Math.Clamp(appearance.ColumnGap, 4, 96);
-        var available = Math.Max(220, ClientSize.Width - theme.Pad * 2);
+        var viewport = Math.Max(ClientSize.Width, Width);
+        var available = Math.Max(168, viewport - theme.Pad * 2);
         var maxWidth = Math.Max(168, appearance.FixedColumnWidth);
-        int cols;
         int colWidth;
+        int cols;
         if (_mode.SingleColumn)
         {
+            colWidth = Math.Min(maxWidth, available);
             cols = 1;
-            colWidth = Math.Min(560, available);
         }
         else if (appearance.Columns == ColumnLayout.Spread)
         {
-            cols = Math.Max(1, appearance.ColumnCount);
-            var stretched = (available - gap * (cols - 1)) / cols;
+            cols = Masonry.ColumnCount(viewport, maxWidth, gap, theme.Pad);
+            cols = Math.Min(Math.Max(1, appearance.ColumnCount), cols);
+            var stretched = (available - gap * Math.Max(0, cols - 1)) / Math.Max(1, cols);
             colWidth = Math.Min(maxWidth, Math.Max(168, stretched));
+            cols = Masonry.ColumnCount(viewport, colWidth, gap, theme.Pad);
         }
         else
         {
             colWidth = maxWidth;
-            cols = Math.Max(1, (available + gap) / (colWidth + gap));
+            cols = Masonry.ColumnCount(viewport, colWidth, gap, theme.Pad);
         }
+        var slots = Masonry.Place(_tiles.Count, _mode.SingleColumn ? colWidth + theme.Pad * 2 : viewport, colWidth, gap, theme.Pad);
         var heights = new int[_tiles.Count];
         for (var i = 0; i < _tiles.Count; i++)
         {
@@ -971,17 +978,23 @@ internal sealed class BoardView : Panel
             {
                 var index = row * cols + col;
                 if (index >= _tiles.Count) break;
-                _tiles[index].SetBounds(x, y, colWidth, heights[index]);
+                var left = index < slots.Count ? slots[index].X : x;
+                _tiles[index].SetBounds(left, y, colWidth, heights[index]);
                 x += colWidth + gap;
             }
             y += rowHeight[row] + gap;
         }
-        var contentWidth = theme.Pad * 2 + cols * colWidth + Math.Max(0, cols - 1) * gap;
-        var width = Math.Max(ClientSize.Width, contentWidth);
-        _canvas.Size = new Size(width, y + theme.Pad);
-        AutoScrollMinSize = new Size(0, _canvas.Height);
-        HorizontalScroll.Enabled = false;
-        HorizontalScroll.Visible = false;
+        var extent = ScrollMath.Extent(y);
+        _canvas.Size = new Size(Math.Max(1, viewport), Math.Max(extent, y));
+        AutoScroll = true;
+        AutoScrollMinSize = new Size(0, extent);
+    }
+
+    public void ApplyWheel(int delta)
+    {
+        var max = ScrollMath.Max(AutoScrollMinSize.Height, ClientSize.Height);
+        var offset = AutoScrollPosition.Y < 0 ? -AutoScrollPosition.Y : 0;
+        AutoScrollPosition = new Point(0, ScrollMath.Move(offset, delta, max));
     }
 
     private void ShowEmpty(IDesk desk, string? message)
@@ -1046,7 +1059,7 @@ internal sealed class EmptyBoard : Panel
         var searching = message != null;
         var title = new Label
         {
-            Text = message ?? "Nothing in this space yet.",
+            Text = message ?? "Nothing in this space yet",
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font(theme.Family, 16f, FontStyle.Regular, GraphicsUnit.Point),
@@ -1055,19 +1068,21 @@ internal sealed class EmptyBoard : Panel
         };
         var body = new Label
         {
-            Text = searching ? "Try another word, or clear the search." : "Add a group, or start from a template.",
+            Text = searching ? "Try another word, or clear the search." : "Add a group, or bring in bookmarks you already have.",
             AutoSize = false,
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point),
             ForeColor = theme.Muted,
             BackColor = theme.Page
         };
-        var add = new QuietButton { Label = "New group", Primary = true, Theme = theme, Width = 120, Height = 36 };
-        var templates = new QuietButton { Label = "Browse templates", Theme = theme, Width = 150, Height = 36 };
+        var add = new QuietButton { Label = "+ Add group", Theme = theme, Width = 168, Height = 40 };
+        var templates = new QuietButton { Label = searching ? "Browse templates" : "Import bookmarks", Theme = theme, Width = 168, Height = 40 };
         add.Click += (_, _) => desk.NewGroup();
         templates.Click += (_, _) =>
         {
-            if (FindForm() is MainForm form) form.ShowTemplates();
+            if (FindForm() is not MainForm form) return;
+            if (searching) form.ShowTemplates();
+            else form.ImportBookmarks();
         };
         add.Visible = !searching;
         templates.Visible = !searching;
@@ -1077,15 +1092,21 @@ internal sealed class EmptyBoard : Panel
         Controls.Add(templates);
         Resize += (_, _) =>
         {
-            var inner = Math.Max(160, ClientSize.Width - 48);
-            var y = Math.Max(36, (ClientSize.Height - 140) / 2);
-            title.SetBounds(24, y, inner, 36);
-            body.SetBounds(24, title.Bottom + 6, inner, 28);
-            if (!add.Visible) return;
-            var row = add.Width + 12 + templates.Width;
-            var x = 24 + Math.Max(0, (inner - row) / 2);
-            add.SetBounds(x, body.Bottom + 22, add.Width, add.Height);
-            templates.SetBounds(add.Right + 12, add.Top, templates.Width, templates.Height);
+            var scale = Math.Max(1f, DeviceDpi / 96f);
+            var slots = EmptySpaceLayout.Measure(scale, Math.Max(1, ClientSize.Width), Math.Max(1, ClientSize.Height));
+            void Put(Control control, string name)
+            {
+                var slot = slots.First(item => item.Name == name);
+                control.Bounds = new Rectangle(slot.Bounds.X, slot.Bounds.Y, slot.Bounds.Width, slot.Bounds.Height);
+                control.Visible = !searching || name is "heading" or "subtitle";
+            }
+            Put(title, "heading");
+            Put(body, "subtitle");
+            if (!searching)
+            {
+                Put(add, "add");
+                Put(templates, "import");
+            }
         };
         MouseUp += (_, e) =>
         {
@@ -1148,7 +1169,6 @@ internal sealed class NavPane : Panel
     {
         Ui.Prepare(this);
         AutoScroll = true;
-        HorizontalScroll.Enabled = false;
         Width = 248;
         BorderStyle = BorderStyle.None;
     }
@@ -1197,9 +1217,14 @@ internal sealed class NavPane : Panel
         add.Click += (_, _) => AddGroup?.Invoke();
         add.SetBounds(12, y + 6, Width - 28, 32);
         Controls.Add(add);
-        AutoScrollMinSize = new Size(0, add.Bottom + 20);
-        HorizontalScroll.Enabled = false;
-        HorizontalScroll.Visible = false;
+        AutoScrollMinSize = new Size(0, ScrollMath.Extent(add.Bottom));
+    }
+
+    public void ApplyWheel(int delta)
+    {
+        var max = ScrollMath.Max(AutoScrollMinSize.Height, ClientSize.Height);
+        var offset = AutoScrollPosition.Y < 0 ? -AutoScrollPosition.Y : 0;
+        AutoScrollPosition = new Point(0, ScrollMath.Move(offset, delta, max));
     }
 
     private int Heading(Palette theme, string text, int y)

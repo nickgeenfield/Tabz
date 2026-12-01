@@ -48,7 +48,7 @@ internal sealed class SearchForm : Form
         _scope.Click += (_, _) => { _all = !_all; Fill(); };
         Controls.AddRange(new Control[] { _query, _scope, _hint, _list });
         Fill();
-        Shown += (_, _) => _query.Box.Focus();
+        Shown += (_, _) => FocusSafe.Focus(_query.Box);
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

@@ -6,13 +6,12 @@ internal sealed class TextField : Panel
 
     public TextField(Palette theme, string cue, bool multiline = false)
     {
-        Height = multiline ? 72 : 34;
+        Height = multiline ? 72 : 40;
+        AutoScroll = false;
         BackColor = theme.Input;
-        Padding = new Padding(8, multiline ? 6 : 7, 8, 4);
         Box = new TextBox
         {
             BorderStyle = BorderStyle.None,
-            Dock = DockStyle.Fill,
             BackColor = theme.Input,
             ForeColor = theme.Ink,
             Multiline = multiline,
@@ -20,6 +19,10 @@ internal sealed class TextField : Panel
         };
         Controls.Add(Box);
         Native.Cue(Box, cue);
+        Resize += (_, _) =>
+        {
+            Box.SetBounds(8, 8, Math.Max(8, Width - 16), Math.Max(16, Height - 14));
+        };
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -54,7 +57,7 @@ internal static class Prompts
         form.Controls.AddRange(new Control[] { caption, field, cancel, ok });
         form.AcceptButton = ok;
         form.CancelButton = cancel;
-        form.Shown += (_, _) => field.Box.SelectAll();
+        form.Shown += (_, _) => FocusSafe.SelectAll(field.Box);
         return form.ShowDialog(owner) == DialogResult.OK ? field.Box.Text.Trim() : null;
     }
 
@@ -230,8 +233,8 @@ internal sealed class BookmarkEditor : Form
         MaximizeBox = false;
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.None;
-        AutoScroll = true;
-        ClientSize = new Size(500, 680);
+        AutoScroll = false;
+        ClientSize = new Size(520, 640);
         BackColor = theme.Page;
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
         _titleCaption = Caption(theme, "Title");
@@ -348,6 +351,7 @@ internal sealed class BookmarkEditor : Form
         CancelButton = _cancel;
         AppIcons.Apply(this);
         _uiReady = true;
+        Shown += (_, _) => Reflow();
         Reflow();
     }
 
@@ -511,69 +515,67 @@ internal sealed class BookmarkEditor : Form
 
     private void Reflow()
     {
-        var y = 16;
-        Place(_titleCaption, 18, y, 444, 18); y += 20;
-        Place(_title, 18, y, 460, 36); y += 48;
-        Place(_kindCaption, 18, y, 444, 18); y += 20;
-        Place(_kind, 18, y, 220, 28); y += 44;
+        if (!_uiReady) return;
+        var scale = Math.Max(1f, DeviceDpi / 96f);
         var kind = Kind();
-        _url.Visible = kind == BookmarkKind.Web;
-        _path.Visible = kind is BookmarkKind.File or BookmarkKind.Folder;
-        _browse.Visible = _path.Visible;
-        _email.Visible = kind == BookmarkKind.Email;
-        _subject.Visible = kind == BookmarkKind.Email;
-        _body.Visible = kind == BookmarkKind.Email;
-        _addressCaption.Visible = _url.Visible || _path.Visible || _email.Visible;
+        var field = kind switch
+        {
+            BookmarkKind.Email => DialogField.Email,
+            BookmarkKind.File or BookmarkKind.Folder => DialogField.File,
+            _ => DialogField.Website
+        };
+        var width = Math.Max(320, (int)Math.Round(520 * scale));
+        var slots = BookmarkDialogLayout.Measure(scale, width, field);
+        var map = slots.ToDictionary(slot => slot.Name, slot => slot.Bounds);
+        void Put(Control control, string name, bool show)
+        {
+            if (show && map.TryGetValue(name, out var bounds))
+            {
+                control.Visible = true;
+                control.Bounds = new Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            }
+            else
+            {
+                control.Visible = false;
+                control.Location = new Point(-2000, -2000);
+            }
+        }
         _addressCaption.Text = kind switch
         {
             BookmarkKind.Email => "Email",
-            BookmarkKind.File or BookmarkKind.Folder => "File or folder",
-            _ => "Website"
+            BookmarkKind.File or BookmarkKind.Folder => "File path",
+            _ => "URL"
         };
-        if (_addressCaption.Visible) { Place(_addressCaption, 18, y, 444, 18); y += 20; }
-        if (_url.Visible) { Place(_url, 18, y, 460, 36); y += 48; }
-        if (_path.Visible)
+        Put(_addressCaption, "addressLabel", true);
+        Put(_url, "address", field == DialogField.Website);
+        Put(_path, "address", field == DialogField.File);
+        Put(_browse, "browse", field == DialogField.File);
+        Put(_email, "address", field == DialogField.Email);
+        Put(_subject, "subject", field == DialogField.Email);
+        Put(_body, "body", field == DialogField.Email);
+        Put(_titleCaption, "titleLabel", true);
+        Put(_title, "title", true);
+        Put(_kindCaption, "kindLabel", true);
+        Put(_kind, "kind", true);
+        for (var i = 0; i < _swatches.Count; i++)
+            Put(_swatches[i], "swatch" + i, map.ContainsKey("swatch" + i));
+        Put(_copy, "copy", true);
+        Put(_space, "space", true);
+        Put(_group, "group", true);
+        Put(_newGroupButton, "newGroup", true);
+        Put(_subgroup, "subgroup", true);
+        Put(_newSubgroupButton, "newSubgroup", true);
+        _newGroup.Visible = false;
+        Put(_cancel, "cancel", true);
+        Put(_save, "save", true);
+        if (_deleteButton != null && map.TryGetValue("cancel", out var cancel))
         {
-            Place(_path, 18, y, 350, 36);
-            _browse.SetBounds(376, y, 102, 36);
-            y += 48;
+            _deleteButton.Visible = true;
+            _deleteButton.SetBounds(Math.Max(12, cancel.Left - cancel.Width - 8), cancel.Top, cancel.Width, cancel.Height);
         }
-        if (_email.Visible)
-        {
-            Place(_email, 18, y, 444, 34); y += 40;
-            Place(_subject, 18, y, 444, 34); y += 40;
-            Place(_body, 18, y, 444, 72); y += 80;
-        }
-        var sx = 18;
-        foreach (var swatch in _swatches)
-        {
-            swatch.SetBounds(sx, y, 22, 22);
-            sx += 30;
-        }
-        y += 36;
-        _copy.SetBounds(18, y, 220, 24); y += 34;
-        Place(_space, 18, y, 210, 28);
-        Place(_group, 240, y, 200, 28);
-        _newGroupButton.SetBounds(448, y, 130, 28); y += 40;
-        _newGroup.Visible = _makingGroup;
-        _subgroup.Visible = !_makingGroup;
-        _newSubgroupButton.Visible = !_makingGroup;
-        if (_makingGroup) { Place(_newGroup, 18, y, 460, 36); y += 48; }
-        else
-        {
-            Place(_subgroup, 18, y, 300, 28);
-            _newSubgroupButton.SetBounds(326, y, 140, 28);
-            y += 40;
-        }
-        _error.SetBounds(18, y, 444, 32); y += 36;
-        _cancel.SetBounds(260, y, 96, 34);
-        _save.SetBounds(366, y, 96, 34);
-        _newGroupButton.SetBounds(18, y, 110, 34);
-        _deleteButton?.SetBounds(136, y, 96, 34);
-        ClientSize = new Size(500, Math.Min(760, y + 64));
+        var bottom = slots.Max(slot => slot.Bounds.Bottom) + (int)Math.Round(20 * scale);
+        ClientSize = new Size(width, bottom);
     }
-
-    private static void Place(Control control, int x, int y, int w, int h) => control.SetBounds(x, y, w, h);
 
     private sealed record Choice(string Id, string Label)
     {

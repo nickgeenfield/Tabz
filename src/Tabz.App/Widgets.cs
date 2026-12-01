@@ -82,6 +82,7 @@ internal class QuietButton : Control, IButtonControl
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
         Cursor = Cursors.Hand;
+        TabStop = false;
         Height = 32;
         TabStop = true;
     }
@@ -175,9 +176,9 @@ internal class QuietButton : Control, IButtonControl
         var filled = Primary || Active || _hover || _down || !Flat;
         if (Primary || (Active && !Soft))
         {
-            fill = theme?.Chip ?? Color.Black;
-            ink = theme?.ChipText ?? Color.White;
-            border = fill;
+            fill = theme?.Chip ?? Color.FromArgb(232, 234, 238);
+            ink = theme?.ChipText ?? Color.FromArgb(31, 35, 40);
+            border = theme?.ChipBorder ?? Color.FromArgb(207, 212, 220);
         }
         else if (Active && Soft)
         {
@@ -211,7 +212,7 @@ internal class QuietButton : Control, IButtonControl
         var x = AlignLeft ? 12 : Math.Max(8, (Width - total) / 2);
         if (icon > 0)
         {
-            Icons.Draw(g, new Rectangle(x, (Height - 16) / 2, 16, 16), Icon, ink, 1.25f);
+            Icons.Draw(g, new Rectangle(x, (Height - 16) / 2, 16, 16), Icon, ink, 1.6f);
             x += icon + gap;
         }
         if (Label.Length > 0)
@@ -270,4 +271,35 @@ internal sealed class CalmColors : ProfessionalColorTable
     public override Color ImageMarginGradientEnd => _palette.Pill;
     public override Color SeparatorDark => _palette.Line;
     public override Color SeparatorLight => _palette.Pill;
+}
+
+internal static class FocusSafe
+{
+    public static bool Can(Control? control) =>
+        FocusGuard.CanActivate(
+            control != null && !control.IsDisposed,
+            control?.Visible == true && control.Parent is { Visible: true },
+            control?.Enabled == true,
+            control?.CanFocus == true);
+
+    public static bool Focus(Control? control)
+    {
+        if (!Can(control)) return false;
+        return control!.Focus();
+    }
+
+    public static void SelectAll(TextBoxBase? box)
+    {
+        if (!Focus(box) || box == null) return;
+        box.SelectAll();
+    }
+
+    public static void Activate(ContainerControl host, Control? control)
+    {
+        if (host.IsDisposed || !host.IsHandleCreated) return;
+        if (Can(control) && control != host)
+            host.ActiveControl = control;
+        else
+            host.ActiveControl = null;
+    }
 }

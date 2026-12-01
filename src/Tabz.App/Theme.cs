@@ -19,6 +19,7 @@ internal sealed class Palette : IDisposable
     public Color CardBorder { get; private set; }
     public Color Chip { get; private set; }
     public Color ChipText { get; private set; }
+    public Color ChipBorder { get; private set; }
     public Color Hover { get; private set; }
     public Color SoftFill { get; private set; }
     public Color Input { get; private set; }
@@ -101,13 +102,14 @@ internal sealed class Palette : IDisposable
             palette.PillHover = Color.FromArgb(236, 236, 239);
             palette.Card = Color.White;
             palette.CardBorder = Color.FromArgb(236, 236, 238);
-            palette.Chip = Color.FromArgb(17, 17, 17);
-            palette.ChipText = Color.White;
+            palette.Chip = Color.FromArgb(232, 234, 238);
+            palette.ChipText = Color.FromArgb(31, 35, 40);
+            palette.ChipBorder = Color.FromArgb(207, 212, 220);
             palette.Hover = Color.FromArgb(238, 238, 240);
             palette.SoftFill = Color.FromArgb(232, 233, 236);
             palette.Input = Color.White;
-            palette.Toast = Color.FromArgb(22, 22, 24);
-            palette.ToastText = Color.FromArgb(244, 244, 245);
+            palette.Toast = Color.FromArgb(232, 234, 238);
+            palette.ToastText = Color.FromArgb(31, 35, 40);
         }
         else
         {
@@ -121,13 +123,14 @@ internal sealed class Palette : IDisposable
             palette.PillHover = Color.FromArgb(36, 36, 40);
             palette.Card = Color.FromArgb(26, 26, 30);
             palette.CardBorder = Color.FromArgb(48, 48, 54);
-            palette.Chip = Color.FromArgb(244, 244, 245);
-            palette.ChipText = Color.FromArgb(17, 17, 17);
+            palette.Chip = Color.FromArgb(54, 58, 68);
+            palette.ChipText = Color.FromArgb(236, 238, 242);
+            palette.ChipBorder = Color.FromArgb(86, 92, 104);
             palette.Hover = Color.FromArgb(42, 42, 46);
             palette.SoftFill = Color.FromArgb(52, 54, 62);
             palette.Input = Color.FromArgb(28, 28, 32);
-            palette.Toast = Color.FromArgb(244, 244, 245);
-            palette.ToastText = Color.FromArgb(22, 22, 24);
+            palette.Toast = Color.FromArgb(54, 58, 68);
+            palette.ToastText = Color.FromArgb(236, 238, 242);
         }
         return palette;
     }

@@ -16,7 +16,7 @@ internal sealed class MainForm : Form, IDesk
     private readonly QuietButton _done = new() { Label = "×", Width = 36, Height = 34, Flat = true };
     private readonly ToastBar _toast = new();
     private readonly NotifyIcon _tray;
-    private readonly System.Windows.Forms.Timer _toastTimer = new() { Interval = 5600 };
+    private readonly System.Windows.Forms.Timer _toastTimer = new() { Interval = (int)ToastTiming.Lifetime.TotalMilliseconds };
     private readonly HashSet<string> _selectedBookmarks = new(StringComparer.Ordinal);
     private readonly HashSet<string> _selectedGroups = new(StringComparer.Ordinal);
     private readonly WorkSession _session = new();
@@ -28,6 +28,7 @@ internal sealed class MainForm : Form, IDesk
     private bool _bulkMode;
     private bool _savingBounds;
     private bool _ready;
+    private bool _laying;
     private string? _focusId;
     private string? _onlyGroup;
 
@@ -57,22 +58,18 @@ internal sealed class MainForm : Form, IDesk
         BackColor = _theme.Page;
         KeyPreview = true;
         ApplyStartupBounds();
-        _board.Dock = DockStyle.Fill;
-        _nav.Dock = DockStyle.Left;
         _nav.Width = 248;
-        _top.Dock = DockStyle.Top;
         Controls.Add(_board);
         Controls.Add(_nav);
         Controls.Add(_bulk);
         Controls.Add(_top);
         Controls.Add(_toast);
         BuildBulk();
-        _toast.UndoClicked += () => Finish(_library.Undo());
-        _toast.RedoClicked += () => Finish(_library.Redo());
-        _toast.MouseEnter += (_, _) => _toastTimer.Stop();
-        _toast.MouseLeave += (_, _) => { if (_toast.Visible) _toastTimer.Start(); };
-        _toastTimer.Tick += (_, _) => _toast.Visible = false;
-        _top.SpaceSelected += id => { _onlyGroup = null; _library.SetActiveSpace(id); RefreshBoard(); };
+        _toast.UndoClicked += () => { HideToast(); Finish(_library.Undo()); };
+        _toast.RedoClicked += () => { HideToast(); Finish(_library.Redo()); };
+        _toast.Dismissed += HideToast;
+        _toastTimer.Tick += (_, _) => HideToast();
+        _top.SpaceSelected += id => { HideToast(); _onlyGroup = null; _library.SetActiveSpace(id); RefreshBoard(); };
         _top.AddSpace += AddSpace;
         _top.RenameSpace += id => Rename("Rename space", "Space name", name => _library.RenameSpace(id, name), CurrentName(id));
         _top.DeleteSpace += id => Finish(_library.DeleteSpace(id));
@@ -97,6 +94,7 @@ internal sealed class MainForm : Form, IDesk
         FormClosing += (_, _) => SaveBounds();
         RefreshBoard();
         _ready = true;
+        PerformLayout();
     }
 
     public Palette Theme => _theme;
@@ -300,7 +298,7 @@ internal sealed class MainForm : Form, IDesk
         _query = "";
         _top.ClearSearch();
         if (had) RefreshBoard();
-        else ActiveControl = this;
+        else FocusSafe.Activate(this, _board);
     }
 
     public void CopyGroup(string groupId)
@@ -520,6 +518,39 @@ internal sealed class MainForm : Form, IDesk
         _toastTimer.Start();
     }
 
+    private void HideToast()
+    {
+        _toastTimer.Stop();
+        if (_toast.Visible) _toast.Visible = false;
+    }
+
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        if (_laying)
+        {
+            base.OnLayout(levent);
+            return;
+        }
+        _laying = true;
+        try
+        {
+            if (_ready)
+            {
+                var topH = Math.Max(64, _top.Height);
+                _top.SetBounds(0, 0, Math.Max(0, ClientSize.Width), topH);
+                var navW = _nav.Visible ? _nav.Width : 0;
+                var body = Math.Max(0, ClientSize.Height - topH);
+                _nav.SetBounds(0, topH, navW, body);
+                _board.SetBounds(navW, topH, Math.Max(0, ClientSize.Width - navW), body);
+            }
+        }
+        finally
+        {
+            _laying = false;
+        }
+        base.OnLayout(levent);
+    }
+
     private void PlaceChrome()
     {
         var width = Math.Min(560, Math.Max(360, ClientSize.Width - 80));
@@ -708,7 +739,15 @@ internal sealed class MainForm : Form, IDesk
         };
         _library.SetAppearance(next);
         _keepMode = false;
+        ShowToast(next.Theme switch
+        {
+            ThemeMode.Light => "Light theme",
+            ThemeMode.Dark => "Dark theme",
+            _ => "System theme"
+        });
     }
+
+    public void ImportBookmarks() => DataActions.ImportHtml(this, _library, _theme);
 
     private void ShowDataMenu()
     {
@@ -947,12 +986,12 @@ internal sealed class WheelRouter : IMessageFilter
         {
             if (cursor is BoardView board)
             {
-                Scroll(board, Delta(message.WParam));
+                board.ApplyWheel(Delta(message.WParam));
                 return true;
             }
             if (cursor is NavPane nav)
             {
-                Scroll(nav, Delta(message.WParam));
+                nav.ApplyWheel(Delta(message.WParam));
                 return true;
             }
         }
@@ -960,10 +999,4 @@ internal sealed class WheelRouter : IMessageFilter
     }
 
     private static int Delta(IntPtr value) => (short)((value.ToInt64() >> 16) & 0xFFFF);
-
-    private static void Scroll(ScrollableControl target, int delta)
-    {
-        var offset = -target.AutoScrollPosition.Y;
-        target.AutoScrollPosition = new Point(0, Math.Max(0, offset - delta));
-    }
 }

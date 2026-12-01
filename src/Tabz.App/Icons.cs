@@ -12,9 +12,13 @@ internal enum IconKind
     ChevronDown,
     ChevronUp,
     ChevronRight,
+    ChevronLeft,
     Bookmark,
+    Arrow,
     Pencil,
     Hand,
+    Move,
+    Sliders,
     Lock,
     Unlock,
     Palette,
@@ -28,7 +32,7 @@ internal enum IconKind
 
 internal static class Icons
 {
-    public static void Draw(Graphics g, Rectangle bounds, IconKind kind, Color color, float weight = 1.35f)
+    public static void Draw(Graphics g, Rectangle bounds, IconKind kind, Color color, float weight = 1.6f)
     {
         if (kind == IconKind.None || bounds.Width < 4) return;
         var state = g.Save();
@@ -115,23 +119,56 @@ internal static class Icons
                     new PointF(l + w * 0.42f, t + h * 0.5f)
                 });
                 break;
+            case IconKind.Arrow:
+                g.FillPolygon(fill, new[]
+                {
+                    new PointF(l + 2, t + 1),
+                    new PointF(l + 2, t + h * 0.72f),
+                    new PointF(l + w * 0.38f, t + h * 0.52f),
+                    new PointF(l + w * 0.62f, t + h - 1),
+                    new PointF(l + w * 0.78f, t + h * 0.82f),
+                    new PointF(l + w * 0.52f, t + h * 0.42f),
+                    new PointF(l + w - 1, t + h * 0.42f)
+                });
+                break;
             case IconKind.Pencil:
-                g.DrawLine(pen, l + 3, t + h - 3, l + w - 4, t + 3);
-                g.DrawLine(pen, l + w - 6, t + 2, l + w - 2, t + 6);
+                g.DrawLine(pen, l + 2.5f, t + h - 2.5f, l + w - 5f, t + 3.5f);
+                g.DrawLine(pen, l + w - 7.2f, t + 2.2f, l + w - 2.2f, t + 7.2f);
+                g.DrawLine(pen, l + w - 5.4f, t + 4.2f, l + w - 3.2f, t + 6.4f);
+                g.FillPolygon(fill, new[]
+                {
+                    new PointF(l + 1.4f, t + h - 1.2f),
+                    new PointF(l + 4.2f, t + h - 3.6f),
+                    new PointF(l + 3.2f, t + h - 0.6f)
+                });
                 break;
             case IconKind.Hand:
-                g.DrawArc(pen, l + 2, t + 3, w * 0.72f, h * 0.55f, 200, 150);
-                g.DrawLine(pen, l + 4, cy, l + 4, t + h - 3);
-                g.DrawLine(pen, l + w - 4, cy, l + w - 4, t + h - 4);
-                g.DrawLine(pen, l + 4, t + h - 3, l + w - 4, t + h - 4);
+            case IconKind.Move:
+                g.DrawLine(pen, cx, t + 1.5f, cx, t + h - 1.5f);
+                g.DrawLine(pen, l + 1.5f, cy, l + w - 1.5f, cy);
+                g.DrawLines(pen, new[] { new PointF(cx - 3.2f, t + 4.4f), new PointF(cx, t + 1.2f), new PointF(cx + 3.2f, t + 4.4f) });
+                g.DrawLines(pen, new[] { new PointF(cx - 3.2f, t + h - 4.4f), new PointF(cx, t + h - 1.2f), new PointF(cx + 3.2f, t + h - 4.4f) });
+                g.DrawLines(pen, new[] { new PointF(l + 4.4f, cy - 3.2f), new PointF(l + 1.2f, cy), new PointF(l + 4.4f, cy + 3.2f) });
+                g.DrawLines(pen, new[] { new PointF(l + w - 4.4f, cy - 3.2f), new PointF(l + w - 1.2f, cy), new PointF(l + w - 4.4f, cy + 3.2f) });
+                break;
+            case IconKind.Sliders:
+                g.DrawLine(pen, l + 1, t + h * 0.28f, l + w - 1, t + h * 0.28f);
+                g.DrawLine(pen, l + 1, cy, l + w - 1, cy);
+                g.DrawLine(pen, l + 1, t + h * 0.74f, l + w - 1, t + h * 0.74f);
+                g.FillEllipse(fill, l + w * 0.62f, t + h * 0.28f - 2.4f, 4.8f, 4.8f);
+                g.FillEllipse(fill, l + w * 0.28f, cy - 2.4f, 4.8f, 4.8f);
+                g.FillEllipse(fill, l + w * 0.5f, t + h * 0.74f - 2.4f, 4.8f, 4.8f);
                 break;
             case IconKind.Lock:
-                g.DrawArc(pen, cx - 4, t + 1, 8, 8, 180, 180);
-                g.DrawRectangle(pen, cx - 5, cy - 1, 10, 8);
+                g.DrawArc(pen, cx - 4.2f, t + 1.2f, 8.4f, 7.2f, 200, 140);
+                g.DrawLine(pen, cx - 4.2f, t + 5.2f, cx - 4.2f, t + 7.4f);
+                g.DrawLine(pen, cx + 4.2f, t + 5.2f, cx + 4.2f, t + 7.4f);
+                g.DrawRectangle(pen, cx - 5.4f, cy - 0.4f, 10.8f, 7.6f);
                 break;
             case IconKind.Unlock:
-                g.DrawArc(pen, cx - 7, t + 1, 8, 8, 200, 160);
-                g.DrawRectangle(pen, cx - 4, cy - 1, 10, 8);
+                g.DrawArc(pen, cx - 7.4f, t + 1.2f, 8.4f, 7.2f, 200, 140);
+                g.DrawLine(pen, cx - 7.4f, t + 5.2f, cx - 7.4f, t + 7.2f);
+                g.DrawRectangle(pen, cx - 5.2f, cy - 0.4f, 10.8f, 7.6f);
                 break;
             case IconKind.Palette:
                 g.DrawEllipse(pen, l + 1, t + 1, w - 3, h - 3);
@@ -150,6 +187,14 @@ internal static class Icons
                     new PointF(cx - 2f, t + 1),
                     new PointF(cx + 2.4f, cy),
                     new PointF(cx - 2f, t + h - 1)
+                });
+                break;
+            case IconKind.ChevronLeft:
+                g.DrawLines(pen, new[]
+                {
+                    new PointF(cx + 2f, t + 1),
+                    new PointF(cx - 2.4f, cy),
+                    new PointF(cx + 2f, t + h - 1)
                 });
                 break;
             case IconKind.Globe:
@@ -193,11 +238,12 @@ internal static class Icons
                 });
                 break;
             case IconKind.Check:
+                g.DrawRectangle(pen, l + 1.5f, t + 1.5f, w - 3f, h - 3f);
                 g.DrawLines(pen, new[]
                 {
-                    new PointF(l + 1, cy),
-                    new PointF(cx - 1f, t + h - 2f),
-                    new PointF(l + w - 1, t + 2f)
+                    new PointF(l + w * 0.24f, cy),
+                    new PointF(l + w * 0.42f, t + h * 0.68f),
+                    new PointF(l + w * 0.76f, t + h * 0.32f)
                 });
                 break;
         }
