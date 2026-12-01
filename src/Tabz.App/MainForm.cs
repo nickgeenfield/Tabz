@@ -15,6 +15,7 @@ internal sealed class MainForm : Form, IDesk
     private readonly QuietButton _remove = new() { Label = "Delete", Width = 88, Height = 34 };
     private readonly QuietButton _done = new() { Label = "Done", Primary = true, Width = 88, Height = 34 };
     private readonly ToastBar _toast = new();
+    private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _toastTimer = new() { Interval = 5600 };
     private readonly HashSet<string> _selectedBookmarks = new(StringComparer.Ordinal);
     private readonly HashSet<string> _selectedGroups = new(StringComparer.Ordinal);
@@ -33,7 +34,18 @@ internal sealed class MainForm : Form, IDesk
         _owned.Add(_theme);
         _appearanceKey = AppearanceKey(library.Document.Appearance);
         Text = "Tabz";
-        Icon = AppIcon.Create();
+        Icon = AppIcons.Icon;
+        _tray = new NotifyIcon
+        {
+            Icon = AppIcons.Icon,
+            Visible = true,
+            Text = "Tabz"
+        };
+        var trayMenu = new ContextMenuStrip();
+        trayMenu.Items.Add("Show Tabz", null, (_, _) => RestoreFromTray());
+        trayMenu.Items.Add("Exit", null, (_, _) => Close());
+        _tray.ContextMenuStrip = trayMenu;
+        _tray.DoubleClick += (_, _) => RestoreFromTray();
         MinimumSize = new Size(960, 640);
         AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = _theme.Page;
@@ -155,16 +167,28 @@ internal sealed class MainForm : Form, IDesk
 
     public void SelectBookmark(string id)
     {
+        var entered = !_bulkMode;
         _bulkMode = true;
         if (!_selectedBookmarks.Add(id)) _selectedBookmarks.Remove(id);
-        RefreshBoard();
+        if (entered) RefreshBoard();
+        else
+        {
+            StyleBulk();
+            _board.InvalidateBookmark(id);
+        }
     }
 
     public void SelectGroup(string id)
     {
+        var entered = !_bulkMode;
         _bulkMode = true;
         if (!_selectedGroups.Add(id)) _selectedGroups.Remove(id);
-        RefreshBoard();
+        if (entered) RefreshBoard();
+        else
+        {
+            StyleBulk();
+            _board.InvalidateGroup(id);
+        }
     }
 
     public void Focus(string id) => _focusId = id;
@@ -180,6 +204,56 @@ internal sealed class MainForm : Form, IDesk
     }
 
     public void DropSubgroup(string subgroupId, int index) => Finish(_library.MoveSubgroup(subgroupId, index));
+    public void MoveBookmarkToGroup(string bookmarkId, string groupId) =>
+        Finish(_library.MoveBookmarkTo(bookmarkId, groupId, null, int.MaxValue));
+    public void SetPastel(string id) => EditAppearance(appearance =>
+    {
+        appearance.BackgroundPreset = id;
+        appearance.GradientPreset = null;
+        appearance.BackgroundImagePath = null;
+        appearance.Background = BackgroundStyle.Solid;
+    });
+    public void SetGradient(string id) => EditAppearance(appearance =>
+    {
+        appearance.GradientPreset = id;
+        appearance.BackgroundPreset = null;
+        appearance.BackgroundImagePath = null;
+    });
+    public void SetPattern(BackgroundStyle style) => EditAppearance(appearance =>
+    {
+        appearance.Background = style;
+        appearance.BackgroundPreset = null;
+        appearance.GradientPreset = null;
+        appearance.BackgroundImagePath = null;
+    });
+    public void SetImageFit(ImageFit fit) => EditAppearance(appearance => appearance.ImageFit = fit);
+    public void ClearBackgroundImage() => EditAppearance(appearance => appearance.BackgroundImagePath = null);
+    public void PickBackgroundImage()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Background image",
+            Filter = "Images|*.png;*.jpg;*.jpeg;*.webp;*.bmp|All files|*.*"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            using var stream = File.OpenRead(dialog.FileName);
+            using var image = Image.FromStream(stream);
+            _ = image.Width;
+        }
+        catch
+        {
+            Prompts.Tell(this, _theme, "Tabz couldn't read that image. PNG, JPG, and BMP work most reliably.");
+            return;
+        }
+        EditAppearance(appearance =>
+        {
+            appearance.BackgroundImagePath = dialog.FileName;
+            appearance.BackgroundPreset = null;
+            appearance.GradientPreset = null;
+        });
+    }
     public void NewGroup() => AddGroup();
     public void ShowTemplates() => OpenTemplates();
 
@@ -221,6 +295,8 @@ internal sealed class MainForm : Form, IDesk
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _toastTimer.Dispose();
+        _tray.Visible = false;
+        _tray.Dispose();
         _favicons.Dispose();
         foreach (var palette in _owned) palette.Dispose();
         base.OnFormClosed(e);
@@ -252,7 +328,7 @@ internal sealed class MainForm : Form, IDesk
         if (_onlyGroup != null && (active == null || active.Groups.All(g => g.Id != _onlyGroup)))
             _onlyGroup = null;
         _nav.Visible = sidebar;
-        if (sidebar) _nav.Render(_library.Document, ActiveId(), _theme);
+        if (sidebar) _nav.Render(_library.Document, ActiveId(), _theme, this);
         _board.BackColor = _theme.Page;
         _board.Render(new RenderMode
         {
@@ -614,5 +690,20 @@ internal sealed class MainForm : Form, IDesk
         string.Join("|",
             appearance.Theme, appearance.FontId, appearance.Density, appearance.Corners, appearance.Background,
             appearance.TitleStyle, appearance.Surface, appearance.Columns, appearance.ColumnCount, appearance.FixedColumnWidth,
-            appearance.Icons, appearance.ShowCopyButtons, appearance.ReducedMotion, appearance.Monochrome);
+            appearance.Icons, appearance.ShowCopyButtons, appearance.ReducedMotion, appearance.Monochrome,
+            appearance.ColumnGap, appearance.BackgroundPreset, appearance.GradientPreset, appearance.BackgroundImagePath, appearance.ImageFit);
+
+    private void RestoreFromTray()
+    {
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    private void EditAppearance(Action<AppearanceSettings> edit)
+    {
+        var next = _library.Document.Appearance.Copy();
+        edit(next);
+        _library.SetAppearance(next);
+    }
 }

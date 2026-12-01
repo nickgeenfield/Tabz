@@ -18,24 +18,3 @@ internal static class Program
     }
 }
 
-internal static class AppIcon
-{
-    public static Icon Create()
-    {
-        using var bitmap = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bitmap))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-            using var plate = Geo.Round(new RectangleF(1, 1, 30, 30), 8);
-            using var ink = new SolidBrush(Color.FromArgb(17, 17, 17));
-            using var paper = new SolidBrush(Color.White);
-            g.FillPath(ink, plate);
-            g.FillPolygon(paper, new[]
-            {
-                new PointF(11, 7), new PointF(21, 7), new PointF(21, 25), new PointF(16, 21), new PointF(11, 25)
-            });
-        }
-        return Icon.FromHandle(bitmap.GetHicon());
-    }
-}

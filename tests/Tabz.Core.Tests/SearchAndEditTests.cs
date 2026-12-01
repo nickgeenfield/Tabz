@@ -183,6 +183,49 @@ public class SearchAndEditTests
     }
 
     [Fact]
+    public void Add_new_rejects_a_missing_group_without_throwing_and_appends_into_the_chosen_group()
+    {
+        using var temp = new TempLibrary();
+        var main = temp.Lib.Document.Spaces[0].Id;
+        temp.Lib.AddGroup(main, "News");
+        var group = temp.Lib.Document.Spaces[0].Groups[0].Id;
+        var added = temp.Lib.AddBookmark(Sample.Web("Gmail", "https://mail.google.com"), group, null);
+        Assert.True(added.Ok);
+        Assert.Equal("Gmail", temp.Lib.Document.Spaces[0].Groups[0].Bookmarks[0].Title);
+
+        var missing = temp.Lib.AddBookmark(Sample.Web("Nowhere", "https://nowhere.example"), "missing-group", null);
+        Assert.False(missing.Ok);
+        Assert.Contains("group", missing.Error, StringComparison.OrdinalIgnoreCase);
+
+        var blank = temp.Lib.AddBookmark(Sample.Web("Blank", "https://blank.example"), "  ", null);
+        Assert.False(blank.Ok);
+        var rejected = temp.Lib.AddBookmark(null, group, null);
+        Assert.False(rejected.Ok);
+        Assert.False(string.IsNullOrWhiteSpace(rejected.Error));
+        Assert.Single(temp.Lib.Document.Spaces[0].Groups[0].Bookmarks);
+    }
+
+    [Fact]
+    public void Every_group_can_move_to_any_board_index()
+    {
+        using var temp = new TempLibrary();
+        var main = temp.Lib.Document.Spaces[0].Id;
+        foreach (var name in new[] { "Personal", "News", "Shopping", "Imported" })
+            temp.Lib.AddGroup(main, name);
+        var ids = temp.Lib.Document.Spaces[0].Groups.Select(g => g.Id).ToList();
+        temp.Lib.MoveGroupToSpace(ids[3], main, 0);
+        Assert.Equal("Imported", temp.Lib.Document.Spaces[0].Groups[0].Name);
+        temp.Lib.MoveGroupToSpace(ids[0], main, 4);
+        Assert.Equal("Personal", temp.Lib.Document.Spaces[0].Groups[^1].Name);
+        Assert.True(temp.Lib.CanUndo);
+        temp.Lib.Undo();
+        Assert.Equal("Imported", temp.Lib.Document.Spaces[0].Groups[0].Name);
+        Assert.Equal("Personal", temp.Lib.Document.Spaces[0].Groups[1].Name);
+        temp.Lib.Undo();
+        Assert.Equal("Personal", temp.Lib.Document.Spaces[0].Groups[0].Name);
+    }
+
+    [Fact]
     public void Bookmark_editor_can_create_a_destination_group_and_rejects_bad_urls()
     {
         using var temp = new TempLibrary();

@@ -272,7 +272,7 @@ public static class NetscapeBookmarks
             generic.Groups.Add(imported);
         }
         foreach (var folder in root.Folders)
-            generic.Groups.Add(ToGenericGroup(folder));
+            AddRootFolder(generic, folder);
         if (generic.Groups.Count > 0)
             import.Spaces.Add(generic);
         return import;
@@ -295,6 +295,30 @@ public static class NetscapeBookmarks
             group.Subgroups.Add(subgroup);
         }
         return group;
+    }
+
+    public static bool IsToolbarContainer(string? name)
+    {
+        var key = (name ?? "").Trim().ToLowerInvariant();
+        return key is "bookmarks bar" or "bookmarks toolbar" or "favorites bar" or "favourites bar"
+            or "favorites toolbar" or "favourites toolbar"
+            or "other bookmarks" or "other favorites" or "other favourites"
+            or "bookmarks menu";
+    }
+
+    private static void AddRootFolder(ImportedSpace space, RawFolder folder)
+    {
+        if (!IsToolbarContainer(folder.Name))
+        {
+            space.Groups.Add(ToGenericGroup(folder));
+            return;
+        }
+
+        var loose = folder.Links.Select(ToImported).OfType<ImportedBookmark>().ToList();
+        if (loose.Count > 0)
+            space.Groups.Add(new ImportedGroup { Name = folder.Name, Bookmarks = loose });
+        foreach (var child in folder.Folders)
+            space.Groups.Add(ToGenericGroup(child));
     }
 
     private static ImportedGroup ToGenericGroup(RawFolder folder)

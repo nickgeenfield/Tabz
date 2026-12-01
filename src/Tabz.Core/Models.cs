@@ -36,6 +36,14 @@ public enum BackgroundStyle
     Dots
 }
 
+public enum ImageFit
+{
+    Cover,
+    Fill,
+    Center,
+    Tile
+}
+
 public enum GroupTitleStyle
 {
     Clean,
@@ -130,9 +138,14 @@ public sealed class AppearanceSettings
     public BackgroundStyle Background { get; set; } = BackgroundStyle.Solid;
     public GroupTitleStyle TitleStyle { get; set; } = GroupTitleStyle.Clean;
     public GroupSurfaceStyle Surface { get; set; } = GroupSurfaceStyle.Clear;
-    public ColumnLayout Columns { get; set; } = ColumnLayout.Spread;
+    public ColumnLayout Columns { get; set; } = ColumnLayout.Fixed;
     public int ColumnCount { get; set; } = 5;
-    public int FixedColumnWidth { get; set; } = 228;
+    public int FixedColumnWidth { get; set; } = 208;
+    public int ColumnGap { get; set; } = 16;
+    public string? BackgroundPreset { get; set; }
+    public string? GradientPreset { get; set; }
+    public string? BackgroundImagePath { get; set; }
+    public ImageFit ImageFit { get; set; } = ImageFit.Cover;
     public IconMode Icons { get; set; } = IconMode.Favicons;
     public bool ShowCopyButtons { get; set; }
     public bool ReducedMotion { get; set; }
@@ -152,6 +165,11 @@ public sealed class AppearanceSettings
         Columns = Columns,
         ColumnCount = ColumnCount,
         FixedColumnWidth = FixedColumnWidth,
+        ColumnGap = ColumnGap,
+        BackgroundPreset = BackgroundPreset,
+        GradientPreset = GradientPreset,
+        BackgroundImagePath = BackgroundImagePath,
+        ImageFit = ImageFit,
         Icons = Icons,
         ShowCopyButtons = ShowCopyButtons,
         ReducedMotion = ReducedMotion,

@@ -245,10 +245,12 @@ public sealed class Library
         return OpResult.Done();
     }
 
-    public OpResult AddBookmark(Bookmark draft, string groupId, string? subgroupId)
+    public OpResult AddBookmark(Bookmark? draft, string? groupId, string? subgroupId)
     {
+        if (draft == null) return OpResult.Fail("Give the bookmark a title.");
         var error = BookmarkRules.Validate(draft);
         if (error != null) return OpResult.Fail(error);
+        if (string.IsNullOrWhiteSpace(groupId)) return OpResult.Fail("Choose a group.");
         var group = Catalog.FindGroup(Document, groupId);
         if (group == null) return OpResult.Fail("Choose a group.");
         if (!string.IsNullOrEmpty(subgroupId) && group.Value.Group.Subgroups.All(s => s.Id != subgroupId))
@@ -256,11 +258,12 @@ public sealed class Library
         var copy = draft.Copy();
         Change("Added " + copy.Title, () =>
         {
-            var destGroup = Catalog.FindGroup(Document, groupId)!.Value.Group;
-            var list = string.IsNullOrEmpty(subgroupId)
-                ? destGroup.Bookmarks
-                : destGroup.Subgroups.First(s => s.Id == subgroupId).Bookmarks;
-            list.Add(copy);
+            var destGroup = Catalog.FindGroup(Document, groupId)?.Group;
+            if (destGroup == null) return;
+            List<Bookmark>? list = destGroup.Bookmarks;
+            if (!string.IsNullOrEmpty(subgroupId))
+                list = destGroup.Subgroups.FirstOrDefault(s => s.Id == subgroupId)?.Bookmarks;
+            list?.Add(copy);
         });
         return OpResult.Done();
     }

@@ -43,7 +43,8 @@ internal static class Prompts
             ShowInTaskbar = false,
             ClientSize = new Size(420, 168),
             BackColor = theme.Page,
-            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point)
+            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point),
+            Icon = AppIcons.Icon
         };
         var caption = new Label { Text = label, AutoSize = true, ForeColor = theme.Muted, Location = new Point(20, 18) };
         var field = new TextField(theme, "") { Location = new Point(20, 42), Width = 380 };
@@ -69,7 +70,8 @@ internal static class Prompts
             ShowInTaskbar = false,
             ClientSize = new Size(420, 210),
             BackColor = theme.Page,
-            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point)
+            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point),
+            Icon = AppIcons.Icon
         };
         var caption = new Label { Text = "Name", AutoSize = true, ForeColor = theme.Muted, Location = new Point(20, 16) };
         var field = new TextField(theme, "Google") { Location = new Point(20, 38), Width = 380 };
@@ -113,7 +115,8 @@ internal static class Prompts
             ShowInTaskbar = false,
             ClientSize = new Size(420, 150),
             BackColor = theme.Page,
-            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point)
+            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point),
+            Icon = AppIcons.Icon
         };
         var body = new Label { Text = message, ForeColor = theme.Ink, Location = new Point(20, 18), Size = new Size(380, 64) };
         var ok = new QuietButton { Label = "OK", Primary = true, Theme = theme, DialogResult = DialogResult.OK, Width = 96, Height = 34, Location = new Point(302, 98) };
@@ -203,8 +206,13 @@ internal sealed class BookmarkEditor : Form
     private readonly TextField _newGroup;
     private readonly Label _error;
     private readonly List<Swatch> _swatches = new();
+    private readonly QuietButton _cancel;
+    private readonly QuietButton _save;
+    private readonly QuietButton _newGroupButton;
+    private readonly QuietButton? _deleteButton;
     private string? _highlight;
     private bool _makingGroup;
+    private bool _uiReady;
 
     private BookmarkEditor(Palette theme, TabzDocument document, Bookmark? existing, string spaceId, string? groupId, string? subgroupId)
     {
@@ -248,9 +256,9 @@ internal sealed class BookmarkEditor : Form
             _swatches.Add(swatch);
             x += 30;
         }
-        _kind.SelectedIndexChanged += (_, _) => Reflow();
-        _space.SelectedIndexChanged += (_, _) => FillGroups();
-        _group.SelectedIndexChanged += (_, _) => FillSubgroups();
+        _kind.SelectedIndexChanged += (_, _) => { if (_uiReady) Reflow(); };
+        _space.SelectedIndexChanged += (_, _) => { if (_uiReady) FillGroups(); };
+        _group.SelectedIndexChanged += (_, _) => { if (_uiReady) FillSubgroups(); };
         _browse.Click += (_, _) => Browse();
         FillSpaces(spaceId);
         if (existing == null)
@@ -279,27 +287,29 @@ internal sealed class BookmarkEditor : Form
         foreach (var swatch in _swatches)
             swatch.Selected = swatch.ColorName == (_highlight ?? "none");
         SelectGroup(groupId, subgroupId);
-        var cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel, Width = 96, Height = 34 };
-        var save = new QuietButton { Label = "Save", Primary = true, Theme = theme, Width = 96, Height = 34 };
-        var newer = new QuietButton { Label = "New group", Theme = theme, Width = 110, Height = 34 };
-        QuietButton? delete = null;
+        _cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel, Width = 96, Height = 34 };
+        _save = new QuietButton { Label = "Save", Primary = true, Theme = theme, Width = 96, Height = 34 };
+        _newGroupButton = new QuietButton { Label = "New group", Theme = theme, Width = 110, Height = 34 };
+        _deleteButton = null;
         if (_editing)
         {
-            delete = new QuietButton { Label = "Delete", Theme = theme, Width = 96, Height = 34 };
-            delete.Click += (_, _) =>
+            _deleteButton = new QuietButton { Label = "Delete", Theme = theme, Width = 96, Height = 34 };
+            _deleteButton.Click += (_, _) =>
             {
-                Result = new BookmarkRequest { Bookmark = existing!, SpaceId = CurrentSpace(), Delete = true };
+                if (existing == null) return;
+                Result = new BookmarkRequest { Bookmark = existing, SpaceId = CurrentSpace(), Delete = true };
                 DialogResult = DialogResult.OK;
             };
         }
-        save.Click += (_, _) => Save(existing?.Id);
-        newer.Click += (_, _) => { _makingGroup = !_makingGroup; Reflow(); };
-        Controls.AddRange(new Control[] { _title, _kind, _url, _path, _browse, _email, _subject, _body, _copy, _space, _group, _subgroup, _newGroup, _error, cancel, save, newer });
+        _save.Click += (_, _) => Save(existing?.Id);
+        _newGroupButton.Click += (_, _) => { _makingGroup = !_makingGroup; Reflow(); };
+        Controls.AddRange(new Control[] { _title, _kind, _url, _path, _browse, _email, _subject, _body, _copy, _space, _group, _subgroup, _newGroup, _error, _cancel, _save, _newGroupButton });
         foreach (var swatch in _swatches) Controls.Add(swatch);
-        if (delete != null) Controls.Add(delete);
-        AcceptButton = save;
-        CancelButton = cancel;
-        Tag = (cancel, save, newer, delete);
+        if (_deleteButton != null) Controls.Add(_deleteButton);
+        AcceptButton = _save;
+        CancelButton = _cancel;
+        AppIcons.Apply(this);
+        _uiReady = true;
         Reflow();
     }
 
@@ -481,11 +491,10 @@ internal sealed class BookmarkEditor : Form
         if (_makingGroup) { Place(_newGroup, 18, y, 444, 34); y += 42; }
         else { Place(_subgroup, 18, y, 444, 28); y += 36; }
         _error.SetBounds(18, y, 444, 32); y += 36;
-        var buttons = (ValueTuple<QuietButton, QuietButton, QuietButton, QuietButton?>)Tag!;
-        buttons.Item1.SetBounds(260, y, 96, 34);
-        buttons.Item2.SetBounds(366, y, 96, 34);
-        buttons.Item3.SetBounds(18, y, 110, 34);
-        if (buttons.Item4 != null) buttons.Item4.SetBounds(136, y, 96, 34);
+        _cancel.SetBounds(260, y, 96, 34);
+        _save.SetBounds(366, y, 96, 34);
+        _newGroupButton.SetBounds(18, y, 110, 34);
+        _deleteButton?.SetBounds(136, y, 96, 34);
         ClientSize = new Size(480, y + 56);
     }
 

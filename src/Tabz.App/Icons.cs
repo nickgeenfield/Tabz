@@ -148,6 +148,43 @@ internal static class Icons
         g.Restore(state);
     }
 
+    public static void DrawCompass(Graphics g, Rectangle bounds)
+    {
+        var state = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        var side = Math.Min(bounds.Width, bounds.Height);
+        var x = bounds.Left + (bounds.Width - side) / 2f;
+        var y = bounds.Top + (bounds.Height - side) / 2f;
+        var radius = side * 0.22f;
+        using (var plate = Geo.Round(new RectangleF(x, y, side, side), radius))
+        using (var fill = new SolidBrush(Color.FromArgb(59, 77, 97)))
+            g.FillPath(fill, plate);
+        var cx = x + side / 2f;
+        var cy = y + side / 2f;
+        var ring = side * 0.29f;
+        using (var ringPen = new Pen(Color.White, Math.Max(1.4f, side * 0.055f)))
+            g.DrawEllipse(ringPen, cx - ring, cy - ring, ring * 2f, ring * 2f);
+        var length = side * 0.30f;
+        var width = side * 0.075f;
+        var ux = 0.7071f;
+        var uy = -0.7071f;
+        var px = -uy;
+        var py = ux;
+        var tipN = new PointF(cx + ux * length, cy + uy * length);
+        var tipS = new PointF(cx - ux * length, cy - uy * length);
+        var sideA = new PointF(cx + px * width, cy + py * width);
+        var sideB = new PointF(cx - px * width, cy - py * width);
+        using (var coral = new SolidBrush(Color.FromArgb(255, 90, 74)))
+            g.FillPolygon(coral, new[] { tipN, sideA, sideB });
+        using (var paper = new SolidBrush(Color.White))
+            g.FillPolygon(paper, new[] { tipS, sideB, sideA });
+        var hub = Math.Max(1.5f, side * 0.045f);
+        using (var hubBrush = new SolidBrush(Color.FromArgb(59, 77, 97)))
+            g.FillEllipse(hubBrush, cx - hub, cy - hub, hub * 2f, hub * 2f);
+        g.Restore(state);
+    }
+
     public static IconKind For(Bookmark bookmark) => bookmark.Kind switch
     {
         BookmarkKind.File => IconKind.File,

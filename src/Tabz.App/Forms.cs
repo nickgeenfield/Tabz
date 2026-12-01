@@ -26,6 +26,7 @@ internal sealed class SearchForm : Form
         Font = new Font(theme.Family, 11f, FontStyle.Regular, GraphicsUnit.Point);
         _small = new Font(theme.Family, 8.5f, FontStyle.Regular, GraphicsUnit.Point);
         KeyPreview = true;
+        AppIcons.Apply(this);
         _query = new TextField(theme, "Search titles, links, paths") { Location = new Point(16, 16), Width = 588, Height = 40 };
         _query.Box.Font = new Font(theme.Family, 13f, FontStyle.Regular, GraphicsUnit.Point);
         _scope = new QuietButton { Theme = theme, Flat = true, Height = 28, Width = 140, Location = new Point(16, 64) };
@@ -164,6 +165,7 @@ internal sealed class TemplateForm : Form
         ClientSize = new Size(720, 520);
         BackColor = theme.Page;
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+        AppIcons.Apply(this);
         _templates = new ListBox { Location = new Point(16, 48), Size = new Size(220, 400), BorderStyle = BorderStyle.None, BackColor = theme.Page, ForeColor = theme.Ink };
         _tree = new TreeView { Location = new Point(252, 48), Size = new Size(450, 400), CheckBoxes = true, BorderStyle = BorderStyle.None, BackColor = theme.Page, ForeColor = theme.Ink, ShowLines = false };
         var blurb = new Label { Location = new Point(16, 16), Size = new Size(680, 24), ForeColor = theme.Muted, Text = "Untick anything you don't want, then add the rest to this space." };
@@ -274,6 +276,7 @@ internal sealed class BulkMoveForm : Form
         ClientSize = new Size(460, 280);
         BackColor = theme.Page;
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+        AppIcons.Apply(this);
         var groups = new CheckBox { Text = "Move selected groups to a space", AutoSize = true, Location = new Point(20, 18), Checked = anyGroups && !anyBookmarks, Visible = anyGroups, ForeColor = theme.Ink, BackColor = theme.Page };
         var spaces = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(20, 46), Width = 410, Visible = anyGroups };
         foreach (var space in document.Spaces) spaces.Items.Add(new Opt(space.Id, space.Name));

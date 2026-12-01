@@ -189,6 +189,67 @@ public class NetscapeTests
     }
 
     [Fact]
+    public void Bookmarks_bar_folders_become_top_level_groups()
+    {
+        const string html = """
+            <!DOCTYPE NETSCAPE-Bookmark-file-1>
+            <DL><p>
+                <DT><H3>Bookmarks bar</H3>
+                <DL><p>
+                    <DT><A HREF="https://loose.example/">Loose</A>
+                    <DT><H3>Going Out</H3>
+                    <DL><p>
+                        <DT><A HREF="https://cafe.example/">Cafe</A>
+                        <DT><H3>Dinner</H3>
+                        <DL><p>
+                            <DT><A HREF="https://dinner.example/">Bistro</A>
+                        </DL><p>
+                    </DL><p>
+                </DL><p>
+                <DT><H3>Other bookmarks</H3>
+                <DL><p>
+                    <DT><H3>Ancestry</H3>
+                    <DL><p>
+                        <DT><A HREF="https://ancestry.example/">Tree</A>
+                    </DL><p>
+                </DL><p>
+                <DT><H3>Favorites bar</H3>
+                <DL><p>
+                    <DT><H3>Reading</H3>
+                    <DL><p>
+                        <DT><A HREF="https://read.example/">Paper</A>
+                    </DL><p>
+                </DL><p>
+                <DT><H3>Projects</H3>
+                <DL><p>
+                    <DT><A HREF="https://proj.example/">Board</A>
+                    <DT><H3>Nested</H3>
+                    <DL><p>
+                        <DT><A HREF="https://nested.example/">Child</A>
+                    </DL><p>
+                </DL><p>
+            </DL><p>
+            """;
+
+        using var temp = new TempLibrary();
+        Assert.True(temp.Lib.ImportNetscape(html, temp.Lib.Document.ActiveSpaceId).Ok);
+        var names = temp.Lib.Document.Spaces[0].Groups.Select(g => g.Name).ToList();
+        Assert.Equal(new[] { "Bookmarks bar", "Going Out", "Ancestry", "Reading", "Projects" }, names);
+        var bar = temp.Lib.Document.Spaces[0].Groups[0];
+        Assert.Equal("Loose", Assert.Single(bar.Bookmarks).Title);
+        Assert.Empty(bar.Subgroups);
+        var going = temp.Lib.Document.Spaces[0].Groups.Single(g => g.Name == "Going Out");
+        Assert.Equal("Cafe", Assert.Single(going.Bookmarks).Title);
+        Assert.Equal("Dinner", Assert.Single(going.Subgroups).Name);
+        Assert.Equal("Bistro", going.Subgroups[0].Bookmarks[0].Title);
+        var projects = temp.Lib.Document.Spaces[0].Groups.Single(g => g.Name == "Projects");
+        Assert.Equal("Board", projects.Bookmarks[0].Title);
+        Assert.Equal("Nested", projects.Subgroups[0].Name);
+        Assert.Contains(new[] { "bookmarks bar", "Bookmarks Toolbar", "Other favorites", "Favourites bar" }, NetscapeBookmarks.IsToolbarContainer);
+        Assert.False(NetscapeBookmarks.IsToolbarContainer("Going Out"));
+    }
+
+    [Fact]
     public void Empty_html_is_rejected_and_import_can_be_undone()
     {
         using var temp = new TempLibrary();

@@ -2,7 +2,7 @@
 
 Tabz is a portable Windows bookmark launchpad. It keeps a calm multi-column board of groups, optional subgroups, and compact link pills, and it runs from a folder with no installer.
 
-Build 1 stores everything in one readable `tabz-data.json` file next to `Tabz.exe` (or in a folder you choose). Favicons are cached in `favicons/` beside that file.
+Build 2 stores everything in one readable `tabz-data.json` file next to `Tabz.exe` (or in a folder you choose). Favicons are cached in `favicons/` beside that file. The window, taskbar, and tray use the slate compass icon.
 
 ## Run
 
@@ -28,7 +28,9 @@ Settings can point Tabz at another data file. A `tabz.path` file next to the exe
 
 Turn on Dropbox backup to mirror `tabz-data.json` into a folder (Tabz looks for `D:\Dropbox` and then `%USERPROFILE%\Dropbox`, and uses a `Tabz` subfolder when it finds one). Each save also writes a snapshot named `YYYY.MM.DD tabz-data.json` and keeps 30 days of those files.
 
-Import Netscape bookmark HTML from Chrome, Edge, Firefox, Safari, Brave, or Opera. Export the same format, or a full JSON backup. JSON import merges: it adds what is missing and keeps highlights and subgroup colours, without deleting what is already there.
+Import Netscape bookmark HTML from Chrome, Edge, Firefox, Safari, Brave, or Opera. Folders on the Bookmarks bar, Favorites bar, and Other bookmarks become their own columns. Loose links on the bar stay in a Bookmarks bar column, and folders nested inside those columns become subgroups. Export the same format, or a full JSON backup. JSON import merges: it adds what is missing and keeps highlights and subgroup colours, without deleting what is already there.
+
+Right-click empty board space to pick a pastel, gradient, or background image. Column spacing is in Settings. Drag a column header to reorder it, and in the sidebar drag a pill onto a group name to move it.
 
 ## Develop
 

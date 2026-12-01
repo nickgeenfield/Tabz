@@ -19,6 +19,7 @@ internal sealed class SettingsForm : Form
         ClientSize = new Size(760, 680);
         BackColor = theme.Page;
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+        AppIcons.Apply(this);
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = theme.Page };
         Controls.Add(scroll);
         var y = 16;
@@ -49,15 +50,57 @@ internal sealed class SettingsForm : Form
         var corners = Choices(scroll, "Corners", y, "Rounded", "Square");
         corners.SelectedIndex = appearance.Corners == CornerStyle.Square ? 1 : 0;
         y += 64;
-        var background = Choices(scroll, "Background", y, "Solid", "Subtle gradient", "Stripes", "Dots");
-        background.SelectedIndex = appearance.Background switch
-        {
-            BackgroundStyle.SubtleGradient => 1,
-            BackgroundStyle.Stripes => 2,
-            BackgroundStyle.Dots => 3,
-            _ => 0
-        };
+        var backgroundMode = Choices(scroll, "Background", y, "Pattern", "Pastel", "Gradient", "Image");
+        backgroundMode.SelectedIndex = !string.IsNullOrEmpty(appearance.BackgroundImagePath) ? 3
+            : !string.IsNullOrEmpty(appearance.GradientPreset) ? 2
+            : !string.IsNullOrEmpty(appearance.BackgroundPreset) ? 1 : 0;
         y += 64;
+        scroll.Controls.Add(Caption(_theme, "Background choice", 24, y));
+        var backgroundDetail = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(24, y + 20), Width = 320 };
+        scroll.Controls.Add(backgroundDetail);
+        y += 64;
+        var fit = Choices(scroll, "Image fit", y, "Cover", "Fill", "Center", "Tile");
+        fit.SelectedIndex = (int)appearance.ImageFit;
+        y += 64;
+        var imagePath = appearance.BackgroundImagePath;
+        var browseImage = new QuietButton { Label = "Pick image", Theme = theme, Width = 120, Height = 34, Location = new Point(24, y) };
+        var clearImage = new QuietButton { Label = "Clear image", Theme = theme, Width = 120, Height = 34, Location = new Point(156, y) };
+        scroll.Controls.Add(browseImage);
+        scroll.Controls.Add(clearImage);
+        y += 48;
+        var fillingDetail = false;
+        void FillDetail()
+        {
+            fillingDetail = true;
+            backgroundDetail.Items.Clear();
+            switch (backgroundMode.SelectedIndex)
+            {
+                case 1:
+                    foreach (var pastel in Backdrops.Pastels) backgroundDetail.Items.Add(pastel.Label);
+                    backgroundDetail.SelectedIndex = Math.Max(0, Backdrops.Pastels.ToList().FindIndex(p => p.Id == (imagePath == null ? appearance.BackgroundPreset : appearance.BackgroundPreset)));
+                    break;
+                case 2:
+                    foreach (var gradient in Backdrops.Gradients) backgroundDetail.Items.Add(gradient.Label);
+                    backgroundDetail.SelectedIndex = Math.Max(0, Backdrops.Gradients.ToList().FindIndex(g => g.Id == appearance.GradientPreset));
+                    break;
+                case 3:
+                    backgroundDetail.Items.Add(string.IsNullOrEmpty(imagePath) ? "No image yet" : Path.GetFileName(imagePath));
+                    backgroundDetail.SelectedIndex = 0;
+                    break;
+                default:
+                    backgroundDetail.Items.AddRange(new object[] { "Solid", "Subtle gradient", "Stripes", "Dots" });
+                    backgroundDetail.SelectedIndex = appearance.Background switch
+                    {
+                        BackgroundStyle.SubtleGradient => 1,
+                        BackgroundStyle.Stripes => 2,
+                        BackgroundStyle.Dots => 3,
+                        _ => 0
+                    };
+                    break;
+            }
+            fillingDetail = false;
+        }
+        FillDetail();
         var titles = Choices(scroll, "Group titles", y, "Clean", "Underlined");
         titles.SelectedIndex = appearance.TitleStyle == GroupTitleStyle.Underlined ? 1 : 0;
         y += 64;
@@ -73,6 +116,10 @@ internal sealed class SettingsForm : Form
         var width = Choices(scroll, "Fixed column width", y, "180", "200", "228", "260", "300", "360");
         var widths = new[] { 180, 200, 228, 260, 300, 360 };
         width.SelectedIndex = Math.Max(0, Array.IndexOf(widths, widths.OrderBy(w => Math.Abs(w - appearance.FixedColumnWidth)).First()));
+        y += 64;
+        var gaps = new[] { 8, 12, 16, 20, 28, 40, 56 };
+        var gap = Choices(scroll, "Column spacing", y, "8  Tight", "12", "16  Default", "20", "28", "40", "56  Wide");
+        gap.SelectedIndex = Math.Max(0, Array.FindIndex(gaps, value => value == gaps.OrderBy(item => Math.Abs(item - appearance.ColumnGap)).First()));
         y += 64;
         var icons = Choices(scroll, "Icons", y, "Favicons", "Glyphs");
         icons.SelectedIndex = appearance.Icons == IconMode.Glyphs ? 1 : 0;
@@ -92,13 +139,33 @@ internal sealed class SettingsForm : Form
             if (fontBox.SelectedItem is FontChoice choice) next.FontId = choice.Id;
             next.Density = (Density)Math.Max(0, density.SelectedIndex);
             next.Corners = corners.SelectedIndex == 1 ? CornerStyle.Square : CornerStyle.Rounded;
-            next.Background = background.SelectedIndex switch
+            next.ImageFit = (ImageFit)Math.Max(0, fit.SelectedIndex);
+            next.ColumnGap = gaps[Math.Max(0, gap.SelectedIndex)];
+            next.BackgroundPreset = null;
+            next.GradientPreset = null;
+            next.BackgroundImagePath = null;
+            switch (backgroundMode.SelectedIndex)
             {
-                1 => BackgroundStyle.SubtleGradient,
-                2 => BackgroundStyle.Stripes,
-                3 => BackgroundStyle.Dots,
-                _ => BackgroundStyle.Solid
-            };
+                case 1:
+                    next.Background = BackgroundStyle.Solid;
+                    next.BackgroundPreset = Backdrops.Pastels[Math.Clamp(backgroundDetail.SelectedIndex, 0, Backdrops.Pastels.Count - 1)].Id;
+                    break;
+                case 2:
+                    next.GradientPreset = Backdrops.Gradients[Math.Clamp(backgroundDetail.SelectedIndex, 0, Backdrops.Gradients.Count - 1)].Id;
+                    break;
+                case 3:
+                    next.BackgroundImagePath = imagePath;
+                    break;
+                default:
+                    next.Background = backgroundDetail.SelectedIndex switch
+                    {
+                        1 => BackgroundStyle.SubtleGradient,
+                        2 => BackgroundStyle.Stripes,
+                        3 => BackgroundStyle.Dots,
+                        _ => BackgroundStyle.Solid
+                    };
+                    break;
+            }
             next.TitleStyle = titles.SelectedIndex == 1 ? GroupTitleStyle.Underlined : GroupTitleStyle.Clean;
             next.Surface = surface.SelectedIndex == 1 ? GroupSurfaceStyle.Separated : GroupSurfaceStyle.Clear;
             next.Columns = columns.SelectedIndex == 1 ? ColumnLayout.Spread : ColumnLayout.Fixed;
@@ -114,8 +181,30 @@ internal sealed class SettingsForm : Form
             _library.SetSettings(current);
         }
 
-        foreach (var box in new ComboBox[] { themeBox, fontBox, density, corners, background, titles, surface, columns, count, width, icons, layout })
-            box.SelectedIndexChanged += (_, _) => PushAppearance();
+        foreach (var box in new ComboBox[] { themeBox, fontBox, density, corners, backgroundDetail, fit, titles, surface, columns, count, width, gap, icons, layout })
+            box.SelectedIndexChanged += (_, _) => { if (!fillingDetail) PushAppearance(); };
+        backgroundMode.SelectedIndexChanged += (_, _) =>
+        {
+            if (_binding) return;
+            FillDetail();
+            PushAppearance();
+        };
+        browseImage.Click += (_, _) =>
+        {
+            using var dialog = new OpenFileDialog { Title = "Background image", Filter = "Images|*.png;*.jpg;*.jpeg;*.webp;*.bmp" };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            imagePath = dialog.FileName;
+            backgroundMode.SelectedIndex = 3;
+            FillDetail();
+            PushAppearance();
+        };
+        clearImage.Click += (_, _) =>
+        {
+            imagePath = null;
+            if (backgroundMode.SelectedIndex == 3) backgroundMode.SelectedIndex = 0;
+            FillDetail();
+            PushAppearance();
+        };
         mono.CheckedChanged += (_, _) => PushAppearance();
         copies.CheckedChanged += (_, _) => PushAppearance();
         motion.CheckedChanged += (_, _) => PushAppearance();

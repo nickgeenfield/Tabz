@@ -33,7 +33,14 @@ internal interface IDesk
     void DropBookmark(string bookmarkId, string groupId, string? subgroupId, int index);
     void DropGroup(string groupId, int index);
     void DropSubgroup(string subgroupId, int index);
+    void MoveBookmarkToGroup(string bookmarkId, string groupId);
     void NewGroup();
+    void SetPastel(string id);
+    void SetGradient(string id);
+    void SetPattern(BackgroundStyle style);
+    void SetImageFit(ImageFit fit);
+    void PickBackgroundImage();
+    void ClearBackgroundImage();
 }
 
 internal readonly record struct Payload(string Kind, string A, string B)
@@ -74,7 +81,17 @@ internal class QuietButton : Control, IButtonControl
     public string Label { get; set; } = "";
     public IconKind Icon { get; set; } = IconKind.None;
     public bool Primary { get; set; }
-    public bool Active { get; set; }
+    private bool _active;
+    public bool Active
+    {
+        get => _active;
+        set
+        {
+            if (_active == value) return;
+            _active = value;
+            Invalidate();
+        }
+    }
     public bool Ghost { get; set; } = true;
     public bool Flat { get; set; }
     public bool AlignLeft { get; set; }
@@ -146,6 +163,7 @@ internal class QuietButton : Control, IButtonControl
         var fill = page;
         var border = theme?.Line ?? SystemColors.ControlDark;
         var ink = theme?.Ink ?? SystemColors.ControlText;
+        var filled = Primary || Active || _hover || _down || !Flat;
         if (Primary || Active)
         {
             fill = theme?.Chip ?? Color.Black;
@@ -156,20 +174,19 @@ internal class QuietButton : Control, IButtonControl
         {
             fill = theme?.Hover ?? SystemColors.ControlLight;
         }
-        else if (!Ghost)
+        else if (!Ghost && !Flat)
         {
             fill = theme?.Pill ?? Color.White;
         }
         if (!Primary && !Active && QuietText && theme != null) ink = theme.Muted;
         var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-        var radius = Primary || Active ? Height / 2f : theme?.Radius ?? 8;
-        if (Icon != IconKind.None && Label.Length == 0) radius = Height / 2f;
+        var radius = Icon != IconKind.None && Label.Length == 0 ? Height / 2f : (Primary || Active ? Height / 2f : theme?.Radius ?? 8);
         using (var path = Geo.Round(rect, radius))
         using (var brush = new SolidBrush(fill))
         using (var pen = new Pen(border))
         {
-            g.FillPath(brush, path);
-            if (!Primary && !Active && !(Flat && !_hover)) g.DrawPath(pen, path);
+            if (filled) g.FillPath(brush, path);
+            if (filled && !Primary && !Active && !Flat) g.DrawPath(pen, path);
         }
         var font = theme?.Ui ?? Font;
         var textWidth = Label.Length == 0 ? 0 : Ui.Measure(Label, font);

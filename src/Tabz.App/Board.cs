@@ -18,6 +18,7 @@ internal sealed class PillControl : Control
         Cursor = Cursors.Hand;
         Height = desk.Theme.PillHeight;
         TabStop = true;
+        AllowDrop = true;
         AccessibleName = bookmark.Title;
         AccessibleRole = AccessibleRole.PushButton;
         Favicon = desk.Appearance.Icons == IconMode.Favicons ? desk.PeekFavicon(bookmark.Url) : null;
@@ -65,6 +66,39 @@ internal sealed class PillControl : Control
         base.OnMouseDown(e);
     }
 
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        if (Payload.TryRead(e, out var payload) && payload.Kind == "group")
+        {
+            FindColumn(this)?.PreviewGroupDrag(e, false);
+            return;
+        }
+        if (Parent is LinkStack stack) stack.RelayDragOver(e);
+        else e.Effect = DragDropEffects.None;
+        base.OnDragOver(e);
+    }
+
+    protected override void OnDragDrop(DragEventArgs e)
+    {
+        if (Payload.TryRead(e, out var payload) && payload.Kind == "group")
+        {
+            FindColumn(this)?.PreviewGroupDrag(e, true);
+            return;
+        }
+        if (Parent is LinkStack stack) stack.RelayDrop(e);
+        base.OnDragDrop(e);
+    }
+
+    internal static GroupColumn? FindColumn(Control? control)
+    {
+        while (control != null)
+        {
+            if (control is GroupColumn column) return column;
+            control = control.Parent;
+        }
+        return null;
+    }
+
     protected override void OnMouseUp(MouseEventArgs e)
     {
         if (e.Button == MouseButtons.Right)
@@ -95,7 +129,7 @@ internal sealed class PillControl : Control
         var theme = _desk.Theme;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Parent?.BackColor ?? theme.Page);
+        Surface.Paint(g, this);
         var highlight = LaunchTargets.EffectiveHighlight(_bookmark, _desk.Appearance);
         var (back, border) = string.IsNullOrEmpty(highlight) ? (theme.Pill, theme.PillBorder) : theme.Tint(highlight);
         if (_hover && string.IsNullOrEmpty(highlight)) back = theme.PillHover;
@@ -175,9 +209,17 @@ internal sealed class LinkStack : Panel
         return _pills.Count;
     }
 
+    public void RelayDragOver(DragEventArgs e) => OnDragOver(e);
+    public void RelayDrop(DragEventArgs e) => OnDragDrop(e);
+
     protected override void OnDragOver(DragEventArgs e)
     {
-        if (Payload.TryRead(e, out var payload) && payload.Kind == "bookmark")
+        if (Payload.TryRead(e, out var payload) && payload.Kind == "group")
+        {
+            PillControl.FindColumn(this)?.PreviewGroupDrag(e, false);
+            return;
+        }
+        if (Payload.TryRead(e, out payload) && payload.Kind == "bookmark")
         {
             e.Effect = DragDropEffects.Move;
             var local = PointToClient(new Point(e.X, e.Y));
@@ -197,7 +239,12 @@ internal sealed class LinkStack : Panel
 
     protected override void OnDragDrop(DragEventArgs e)
     {
-        if (Payload.TryRead(e, out var payload) && payload.Kind == "bookmark")
+        if (Payload.TryRead(e, out var payload) && payload.Kind == "group")
+        {
+            PillControl.FindColumn(this)?.PreviewGroupDrag(e, true);
+            return;
+        }
+        if (Payload.TryRead(e, out payload) && payload.Kind == "bookmark")
         {
             var index = _marker < 0 ? _pills.Count : _marker;
             _desk.DropBookmark(payload.A, _groupId, _subgroupId, index);
@@ -208,7 +255,7 @@ internal sealed class LinkStack : Panel
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        e.Graphics.Clear(BackColor);
+        Surface.Paint(e.Graphics, this);
         if (_marker < 0) return;
         var y = _marker >= _pills.Count ? Height - 1 : _pills[_marker].Top - 3;
         using var pen = new Pen(_desk.Theme.Ink, 2f);
@@ -290,12 +337,8 @@ internal sealed class GroupHeader : Control
     {
         if (!Payload.TryRead(e, out var payload)) return;
         if (payload.Kind == "bookmark") _desk.DropBookmark(payload.A, _group.Id, null, int.MaxValue);
-        else if (payload.Kind == "group" && payload.A == _spaceId && payload.B != _group.Id)
-        {
-            var local = PointToClient(new Point(e.X, e.Y));
-            var index = _index + (local.X > Width / 2 || local.Y > Height / 2 ? 1 : 0);
-            _desk.DropGroup(payload.B, index);
-        }
+        else if (payload.Kind == "group")
+            PillControl.FindColumn(this)?.PreviewGroupDrag(e, true);
         base.OnDragDrop(e);
     }
 
@@ -304,7 +347,7 @@ internal sealed class GroupHeader : Control
         var theme = _desk.Theme;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Parent?.BackColor ?? theme.Page);
+        Surface.Paint(g, this);
         var collapsed = _group.Collapsed && !_desk.Bulk;
         Icons.Draw(g, new Rectangle(2, 7, 14, 14), collapsed ? IconKind.ChevronRight : IconKind.ChevronDown, _hover ? theme.Muted : theme.Faint, 1.3f);
         var font = theme.Strong;
@@ -411,7 +454,7 @@ internal sealed class SubgroupHeader : Control
         var theme = _desk.Theme;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Parent?.BackColor ?? theme.Page);
+        Surface.Paint(g, this);
         using var dot = new SolidBrush(theme.Dot(_subgroup.DotColor));
         g.FillEllipse(dot, 4, (Height - 7) / 2f, 7, 7);
         var color = _hover ? theme.Ink : theme.Muted;
@@ -434,6 +477,27 @@ internal sealed class AddRow : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
         Height = 26;
         Cursor = Cursors.Hand;
+        AllowDrop = true;
+    }
+
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        if (Payload.TryRead(e, out var payload) && payload.Kind == "group")
+        {
+            PillControl.FindColumn(this)?.PreviewGroupDrag(e, false);
+            return;
+        }
+        base.OnDragOver(e);
+    }
+
+    protected override void OnDragDrop(DragEventArgs e)
+    {
+        if (Payload.TryRead(e, out var payload) && payload.Kind == "group")
+        {
+            PillControl.FindColumn(this)?.PreviewGroupDrag(e, true);
+            return;
+        }
+        base.OnDragDrop(e);
     }
 
     protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -455,7 +519,7 @@ internal sealed class AddRow : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var theme = _desk.Theme;
-        e.Graphics.Clear(Parent?.BackColor ?? theme.Page);
+        Surface.Paint(e.Graphics, this);
         TextRenderer.DrawText(e.Graphics, "+  Add New", theme.Ui, new Rectangle(2, 0, Width - 4, Height), _hover ? theme.Muted : theme.Faint, Ui.TextFlags);
     }
 }
@@ -467,13 +531,22 @@ internal sealed class GroupColumn : Panel
     private readonly List<(SubgroupHeader Header, LinkStack? Links)> _subs = new();
     private readonly AddRow _add;
     private readonly IDesk _desk;
+    private readonly string _spaceId;
+    private readonly string _groupId;
+    private readonly int _index;
     private readonly bool _expanded;
+    private bool _dropHot;
+    private bool _dropBefore;
+    public string GroupId => _groupId;
 
     public GroupColumn(IDesk desk, Group group, string spaceId, int index, bool spaceFolded)
     {
         _desk = desk;
+        _spaceId = spaceId;
+        _groupId = group.Id;
+        _index = index;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-        BackColor = desk.Theme.Surface == GroupSurfaceStyle.Separated ? desk.Theme.Card : desk.Theme.Page;
+        AllowDrop = true;
         _expanded = desk.Bulk || (!spaceFolded && !group.Collapsed);
         _header = new GroupHeader(desk, group, spaceId, index);
         Controls.Add(_header);
@@ -529,6 +602,52 @@ internal sealed class GroupColumn : Panel
 
     public IEnumerable<PillControl> Pills => Controls.OfType<LinkStack>().SelectMany(s => s.Controls.OfType<PillControl>());
 
+    public void PreviewGroupDrag(DragEventArgs e, bool commit)
+    {
+        if (!Payload.TryRead(e, out var payload) || payload.Kind != "group" || payload.A != _spaceId || payload.B == _groupId)
+        {
+            e.Effect = DragDropEffects.None;
+            if (_dropHot) { _dropHot = false; Invalidate(); }
+            return;
+        }
+        e.Effect = DragDropEffects.Move;
+        var local = PointToClient(new Point(e.X, e.Y));
+        var before = local.X < Width / 2;
+        if (!_dropHot || before != _dropBefore)
+        {
+            _dropHot = true;
+            _dropBefore = before;
+            Invalidate();
+        }
+        if (!commit) return;
+        _dropHot = false;
+        _desk.DropGroup(payload.B, _index + (before ? 0 : 1));
+    }
+
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        if (Payload.TryRead(e, out var payload) && payload.Kind == "group") PreviewGroupDrag(e, false);
+        else base.OnDragOver(e);
+    }
+
+    protected override void OnDragLeave(EventArgs e)
+    {
+        if (_dropHot) { _dropHot = false; Invalidate(); }
+        base.OnDragLeave(e);
+    }
+
+    protected override void OnDragDrop(DragEventArgs e)
+    {
+        if (Payload.TryRead(e, out var payload) && payload.Kind == "group") PreviewGroupDrag(e, true);
+        else base.OnDragDrop(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Right) BackgroundActions.ShowMenu(this, e.Location, _desk);
+        base.OnMouseUp(e);
+    }
+
     public int Arrange(int width)
     {
         var inner = Math.Max(80, width - 4);
@@ -573,15 +692,21 @@ internal sealed class GroupColumn : Panel
     {
         var theme = _desk.Theme;
         var g = e.Graphics;
-        Palette.PaintBackdrop(g, ClientRectangle, theme);
-        if (theme.Surface != GroupSurfaceStyle.Separated) return;
+        Surface.Paint(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        var rect = new RectangleF(1, 1, Width - 3, Height - 3);
-        using var path = Geo.Round(rect, theme.Radius + 4);
-        using var fill = new SolidBrush(theme.Card);
-        using var pen = new Pen(theme.CardBorder);
-        g.FillPath(fill, path);
-        g.DrawPath(pen, path);
+        if (theme.Surface == GroupSurfaceStyle.Separated)
+        {
+            var rect = new RectangleF(1, 1, Width - 3, Height - 3);
+            using var path = Geo.Round(rect, theme.Radius + 4);
+            using var fill = new SolidBrush(Color.FromArgb(theme.Dark ? 150 : 210, theme.Card));
+            using var pen = new Pen(theme.CardBorder);
+            g.FillPath(fill, path);
+            g.DrawPath(pen, path);
+        }
+        if (!_dropHot) return;
+        using var marker = new SolidBrush(theme.Ink);
+        var bar = _dropBefore ? new Rectangle(0, 8, 4, Math.Max(12, Height - 16)) : new Rectangle(Width - 4, 8, 4, Math.Max(12, Height - 16));
+        g.FillRectangle(marker, bar);
     }
 }
 
@@ -607,7 +732,7 @@ internal sealed class NewGroupTile : Control
         var theme = _desk.Theme;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Parent?.BackColor ?? theme.Page);
+        Surface.Paint(g, this);
         var rect = new RectangleF(0.5f, 8.5f, Width - 1f, 46);
         using var path = Geo.Round(rect, theme.Radius);
         using var pen = new Pen(_hover ? theme.Muted : theme.Line);
@@ -616,19 +741,43 @@ internal sealed class NewGroupTile : Control
     }
 }
 
+internal sealed class BoardCanvas : Panel
+{
+    public BoardCanvas()
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+    }
+
+    protected override void OnPaint(PaintEventArgs e) => Surface.Paint(e.Graphics, this);
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Right && Parent is BoardView board && board.Mode != null)
+            BackgroundActions.ShowMenu(this, e.Location, board.Mode.Desk);
+        base.OnMouseUp(e);
+    }
+}
+
 internal sealed class BoardView : Panel
 {
-    private readonly Panel _canvas = new() { Location = new Point(0, 0) };
+    private readonly BoardCanvas _canvas = new() { Location = new Point(0, 0) };
     private readonly ToolTip _tips = new() { InitialDelay = 500, ReshowDelay = 200 };
+    private readonly List<Control> _tiles = new();
+    public BackdropBuffer Buffer { get; } = new();
     public EmptyBoard? Empty { get; private set; }
+    public RenderMode? Mode => _mode;
 
     public BoardView()
     {
         Ui.Prepare(this);
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         AutoScroll = true;
         Controls.Add(_canvas);
-        SetStyle(ControlStyles.ResizeRedraw, true);
-        Resize += (_, _) => { if (_mode != null) Render(_mode); };
+        Resize += (_, _) => LayoutTiles();
     }
 
     private RenderMode? _mode;
@@ -636,92 +785,144 @@ internal sealed class BoardView : Panel
     public void Render(RenderMode mode)
     {
         _mode = mode;
-        _tips.RemoveAll();
-        Clear(_canvas);
-        Empty?.Dispose();
-        Empty = null;
-        var space = mode.Document.Spaces.FirstOrDefault(s => s.Id == mode.SpaceId) ?? mode.Document.Spaces.FirstOrDefault(s => s.IsMain);
-        if (space == null) return;
-        var groups = space.Groups.Where(g => mode.OnlyGroupId == null || g.Id == mode.OnlyGroupId).ToList();
-        if (groups.Count == 0)
+        Buffer.Invalidate();
+        Redraw.Suspend(this);
+        _canvas.SuspendLayout();
+        SuspendLayout();
+        try
         {
-            Empty = new EmptyBoard(mode.Desk);
-            Empty.Dock = DockStyle.Fill;
-            Controls.Add(Empty);
-            Empty.BringToFront();
-            _canvas.Visible = false;
-            return;
+            _tips.RemoveAll();
+            Clear(_canvas);
+            _tiles.Clear();
+            Empty?.Dispose();
+            Empty = null;
+            var space = mode.Document.Spaces.FirstOrDefault(s => s.Id == mode.SpaceId) ?? mode.Document.Spaces.FirstOrDefault(s => s.IsMain);
+            if (space == null) return;
+            var groups = space.Groups.Where(g => mode.OnlyGroupId == null || g.Id == mode.OnlyGroupId).ToList();
+            if (groups.Count == 0)
+            {
+                Empty = new EmptyBoard(mode.Desk);
+                Empty.Dock = DockStyle.Fill;
+                Controls.Add(Empty);
+                Empty.BringToFront();
+                _canvas.Visible = false;
+                return;
+            }
+            _canvas.Visible = true;
+            for (var i = 0; i < groups.Count; i++)
+            {
+                var column = new GroupColumn(mode.Desk, groups[i], space.Id, i, space.Folded);
+                foreach (var pill in column.Pills)
+                    _tips.SetToolTip(pill, column.TipFor(pill.Bookmark));
+                _tiles.Add(column);
+                _canvas.Controls.Add(column);
+            }
+            if (mode.OnlyGroupId == null)
+            {
+                var tile = new NewGroupTile(mode.Desk);
+                _tiles.Add(tile);
+                _canvas.Controls.Add(tile);
+            }
+            LayoutTiles();
         }
-        _canvas.Visible = true;
-        if (Empty != null) Empty.Visible = false;
-        var theme = mode.Desk.Theme;
+        finally
+        {
+            _canvas.ResumeLayout(false);
+            ResumeLayout(false);
+            Redraw.Resume(this);
+        }
+    }
+
+    public void InvalidateBookmark(string id)
+    {
+        foreach (var pill in _canvas.Controls.OfType<GroupColumn>().SelectMany(c => c.Pills))
+        {
+            if (pill.Bookmark.Id == id) pill.Invalidate();
+        }
+    }
+
+    public void InvalidateGroup(string id)
+    {
+        foreach (var column in _canvas.Controls.OfType<GroupColumn>())
+        {
+            if (column.GroupId == id) column.Invalidate(true);
+        }
+    }
+
+    private void LayoutTiles()
+    {
+        if (_mode == null || _tiles.Count == 0 || ClientSize.Width < 40) return;
+        var theme = _mode.Desk.Theme;
+        var appearance = _mode.Desk.Appearance;
+        var gap = Math.Clamp(appearance.ColumnGap, 4, 96);
         var available = Math.Max(220, ClientSize.Width - theme.Pad * 2);
+        var maxWidth = Math.Max(168, appearance.FixedColumnWidth);
         int cols;
         int colWidth;
-        if (mode.SingleColumn)
+        if (_mode.SingleColumn)
         {
             cols = 1;
-            colWidth = Math.Min(680, available);
+            colWidth = Math.Min(560, available);
         }
-        else if (mode.Desk.Appearance.Columns == ColumnLayout.Spread)
+        else if (appearance.Columns == ColumnLayout.Spread)
         {
-            cols = Math.Max(1, mode.Desk.Appearance.ColumnCount);
-            colWidth = Math.Max(168, (available - theme.Gap * (cols - 1)) / cols);
+            cols = Math.Max(1, appearance.ColumnCount);
+            var stretched = (available - gap * (cols - 1)) / cols;
+            colWidth = Math.Min(maxWidth, Math.Max(168, stretched));
         }
         else
         {
-            colWidth = Math.Max(168, mode.Desk.Appearance.FixedColumnWidth);
-            cols = Math.Max(1, (available + theme.Gap) / (colWidth + theme.Gap));
+            colWidth = maxWidth;
+            cols = Math.Max(1, (available + gap) / (colWidth + gap));
         }
-
-        var tiles = new List<Control>();
-        for (var i = 0; i < groups.Count; i++)
+        var heights = new int[_tiles.Count];
+        for (var i = 0; i < _tiles.Count; i++)
         {
-            var column = new GroupColumn(mode.Desk, groups[i], space.Id, i, space.Folded);
-            foreach (var pill in column.Pills)
-                _tips.SetToolTip(pill, column.TipFor(pill.Bookmark));
-            tiles.Add(column);
-        }
-        if (mode.OnlyGroupId == null)
-            tiles.Add(new NewGroupTile(mode.Desk));
-
-        var heights = new int[tiles.Count];
-        for (var i = 0; i < tiles.Count; i++)
-        {
-            heights[i] = tiles[i] switch
+            heights[i] = _tiles[i] switch
             {
                 GroupColumn column => column.Arrange(colWidth),
                 NewGroupTile tile => tile.Arrange(colWidth),
                 _ => 40
             };
-            _canvas.Controls.Add(tiles[i]);
         }
-        var rows = (int)Math.Ceiling(tiles.Count / (double)cols);
+        var rows = (int)Math.Ceiling(_tiles.Count / (double)cols);
         var rowHeight = new int[Math.Max(1, rows)];
-        for (var i = 0; i < tiles.Count; i++)
+        for (var i = 0; i < _tiles.Count; i++)
             rowHeight[i / cols] = Math.Max(rowHeight[i / cols], heights[i]);
         var y = theme.Pad;
         for (var row = 0; row < rows; row++)
         {
-            var x = mode.SingleColumn ? theme.Pad : theme.Pad;
+            var x = theme.Pad;
             for (var col = 0; col < cols; col++)
             {
                 var index = row * cols + col;
-                if (index >= tiles.Count) break;
-                tiles[index].SetBounds(x, y, colWidth, heights[index]);
-                x += colWidth + theme.Gap;
+                if (index >= _tiles.Count) break;
+                _tiles[index].SetBounds(x, y, colWidth, heights[index]);
+                x += colWidth + gap;
             }
-            y += rowHeight[row] + theme.Gap;
+            y += rowHeight[row] + gap;
         }
-        var contentWidth = theme.Pad * 2 + cols * colWidth + Math.Max(0, cols - 1) * theme.Gap;
+        var contentWidth = theme.Pad * 2 + cols * colWidth + Math.Max(0, cols - 1) * gap;
         _canvas.Size = new Size(Math.Max(contentWidth, ClientSize.Width), y + theme.Pad);
-        _canvas.BackColor = theme.Page;
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaintBackground(PaintEventArgs e)
     {
-        if (_mode == null) e.Graphics.Clear(BackColor);
-        else Palette.PaintBackdrop(e.Graphics, ClientRectangle, _mode.Desk.Theme);
+    }
+
+    protected override void OnPaint(PaintEventArgs e) => Surface.Paint(e.Graphics, this);
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Right && _mode != null)
+            BackgroundActions.ShowMenu(this, e.Location, _mode.Desk);
+        base.OnMouseUp(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) Buffer.Dispose();
+        base.Dispose(disposing);
     }
 
     private static void Clear(Control parent)
@@ -789,6 +990,49 @@ internal sealed class EmptyBoard : Panel
     }
 }
 
+internal sealed class NavRow : QuietButton
+{
+    private bool _hot;
+    public string? GroupId { get; set; }
+    public IDesk? Desk { get; set; }
+
+    public NavRow()
+    {
+        AllowDrop = true;
+    }
+
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        var ok = GroupId != null && Payload.TryRead(e, out var payload) && payload.Kind == "bookmark";
+        e.Effect = ok ? DragDropEffects.Move : DragDropEffects.None;
+        if (_hot != ok) { _hot = ok; Invalidate(); }
+        base.OnDragOver(e);
+    }
+
+    protected override void OnDragLeave(EventArgs e)
+    {
+        if (_hot) { _hot = false; Invalidate(); }
+        base.OnDragLeave(e);
+    }
+
+    protected override void OnDragDrop(DragEventArgs e)
+    {
+        _hot = false;
+        Invalidate();
+        if (GroupId != null && Desk != null && Payload.TryRead(e, out var payload) && payload.Kind == "bookmark")
+            Desk.MoveBookmarkToGroup(payload.A, GroupId);
+        base.OnDragDrop(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (!_hot || Theme == null) return;
+        using var pen = new Pen(Theme.Ink, 2f);
+        e.Graphics.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
+    }
+}
+
 internal sealed class NavPane : Panel
 {
     public string? SelectedGroupId { get; private set; }
@@ -803,7 +1047,7 @@ internal sealed class NavPane : Panel
         Width = 248;
     }
 
-    public void Render(TabzDocument document, string spaceId, Palette theme)
+    public void Render(TabzDocument document, string spaceId, Palette theme, IDesk desk)
     {
         while (Controls.Count > 0)
         {
@@ -818,7 +1062,7 @@ internal sealed class NavPane : Panel
         {
             var id = space.Id;
             var active = id == spaceId;
-            var button = Row(theme, space.Name, active);
+            var button = Row(theme, space.Name, active, null, desk);
             button.Click += (_, _) => SpaceChosen?.Invoke(id);
             button.SetBounds(12, y, Width - 28, 32);
             Controls.Add(button);
@@ -826,7 +1070,7 @@ internal sealed class NavPane : Panel
         }
         y += 12;
         y = Heading(theme, "Groups", y);
-        var all = Row(theme, "All groups", SelectedGroupId == null);
+        var all = Row(theme, "All groups", SelectedGroupId == null, null, desk);
         all.Click += (_, _) => { SelectedGroupId = null; GroupChosen?.Invoke(null); };
         all.SetBounds(12, y, Width - 28, 32);
         Controls.Add(all);
@@ -837,7 +1081,7 @@ internal sealed class NavPane : Panel
         foreach (var group in spaceGroups)
         {
             var id = group.Id;
-            var button = Row(theme, group.Name, SelectedGroupId == id);
+            var button = Row(theme, group.Name, SelectedGroupId == id, id, desk);
             button.Click += (_, _) => { SelectedGroupId = id; GroupChosen?.Invoke(id); };
             button.SetBounds(12, y, Width - 28, 32);
             Controls.Add(button);
@@ -865,9 +1109,9 @@ internal sealed class NavPane : Panel
         return y + 22;
     }
 
-    private static QuietButton Row(Palette theme, string text, bool active)
+    private static NavRow Row(Palette theme, string text, bool active, string? groupId, IDesk desk)
     {
-        return new QuietButton
+        return new NavRow
         {
             Label = text,
             Theme = theme,
@@ -876,7 +1120,9 @@ internal sealed class NavPane : Panel
             Flat = true,
             AlignLeft = true,
             QuietText = !active,
-            Height = 32
+            Height = 32,
+            GroupId = groupId,
+            Desk = desk
         };
     }
 }

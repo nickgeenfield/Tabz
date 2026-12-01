@@ -254,14 +254,7 @@ internal sealed class TopBar : Panel
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(theme?.Page ?? Color.White);
         if (theme == null) return;
-        using var mark = Geo.Round(new RectangleF(16, 18, 24, 24), 7);
-        using var black = new SolidBrush(theme.Dark ? theme.Chip : Color.FromArgb(17, 17, 17));
-        using var paper = new SolidBrush(theme.Dark ? theme.ChipText : Color.White);
-        g.FillPath(black, mark);
-        g.FillPolygon(paper, new[]
-        {
-            new PointF(23, 23), new PointF(33, 23), new PointF(33, 37), new PointF(28, 33.5f), new PointF(23, 37)
-        });
+        Icons.DrawCompass(g, new Rectangle(16, 18, 24, 24));
         TextRenderer.DrawText(g, "tabz", theme.Strong, new Rectangle(46, 0, 50, Height), theme.Ink, Ui.TextFlags);
         if (_countX > 150)
             TextRenderer.DrawText(g, _count, theme.Small, new Rectangle(_countX, 0, 72, Height), theme.Faint, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);

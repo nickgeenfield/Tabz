@@ -43,6 +43,11 @@ public static class DocumentJson
         if (appearance.ColumnCount > 8) appearance.ColumnCount = 8;
         if (appearance.FixedColumnWidth < 160) appearance.FixedColumnWidth = 160;
         if (appearance.FixedColumnWidth > 420) appearance.FixedColumnWidth = 420;
+        if (appearance.ColumnGap < 4 || appearance.ColumnGap > 96) appearance.ColumnGap = 16;
+        appearance.BackgroundPreset = Backdrops.NormalizePastel(appearance.BackgroundPreset);
+        appearance.GradientPreset = Backdrops.NormalizeGradient(appearance.GradientPreset);
+        if (string.IsNullOrWhiteSpace(appearance.BackgroundImagePath)) appearance.BackgroundImagePath = null;
+        else appearance.BackgroundImagePath = appearance.BackgroundImagePath.Trim();
 
         var settings = document.Settings;
         if (settings.WindowWidth < 640) settings.WindowWidth = 1280;
