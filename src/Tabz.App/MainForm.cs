@@ -8,19 +8,23 @@ internal sealed class MainForm : Form, IDesk
     private readonly TopBar _top = new();
     private readonly NavPane _nav = new();
     private readonly BoardView _board = new();
-    private readonly Panel _bulk = new() { Height = 56, Visible = false };
+    private readonly Panel _bulk = new() { Height = 52, Width = 560, Visible = false };
     private readonly Label _bulkLabel = new() { AutoSize = false };
     private readonly QuietButton _highlight = new() { Label = "Highlight", Width = 110, Height = 34 };
     private readonly QuietButton _move = new() { Label = "Move", Width = 88, Height = 34 };
     private readonly QuietButton _remove = new() { Label = "Delete", Width = 88, Height = 34 };
-    private readonly QuietButton _done = new() { Label = "Done", Primary = true, Width = 88, Height = 34 };
+    private readonly QuietButton _done = new() { Label = "×", Width = 36, Height = 34, Flat = true };
     private readonly ToastBar _toast = new();
     private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _toastTimer = new() { Interval = 5600 };
     private readonly HashSet<string> _selectedBookmarks = new(StringComparer.Ordinal);
     private readonly HashSet<string> _selectedGroups = new(StringComparer.Ordinal);
+    private readonly WorkSession _session = new();
+    private readonly WheelRouter _wheel;
     private Palette _theme;
     private string _appearanceKey = "";
+    private string _query = "";
+    private bool _keepMode;
     private bool _bulkMode;
     private bool _savingBounds;
     private bool _ready;
@@ -30,6 +34,8 @@ internal sealed class MainForm : Form, IDesk
     public MainForm(Library library)
     {
         _library = library;
+        _wheel = new WheelRouter(this);
+        Application.AddMessageFilter(_wheel);
         _theme = Palette.Create(library.Document.Appearance);
         _owned.Add(_theme);
         _appearanceKey = AppearanceKey(library.Document.Appearance);
@@ -54,7 +60,6 @@ internal sealed class MainForm : Form, IDesk
         _board.Dock = DockStyle.Fill;
         _nav.Dock = DockStyle.Left;
         _nav.Width = 248;
-        _bulk.Dock = DockStyle.Bottom;
         _top.Dock = DockStyle.Top;
         Controls.Add(_board);
         Controls.Add(_nav);
@@ -74,16 +79,20 @@ internal sealed class MainForm : Form, IDesk
         _top.ReorderSpace += (id, index) => Finish(_library.MoveSpace(id, index));
         _top.MoveGroupToSpace += (group, space) => Finish(_library.MoveGroupToSpace(group, space, int.MaxValue));
         _top.ToggleFold += ToggleFold;
-        _top.ToggleBulk += ToggleBulk;
-        _top.ShowBoard += () => SetLayout(DesktopLayout.Main);
-        _top.ShowSidebar += () => SetLayout(DesktopLayout.Sidebar);
-        _top.Search += OpenSearch;
-        _top.Settings += OpenSettings;
+        _top.ToggleLayout += ToggleLayout;
+        _top.ModePicked += PickMode;
+        _top.ToggleLock += () => { _session.ToggleLock(); RefreshBoard(); };
+        _top.QueryChanged += text => { _query = text ?? ""; RefreshBoard(); };
+        _top.QueryDismissed += () => DismissSearch();
+        _top.CycleTheme += CycleTheme;
+        _top.OpenStyle += OpenSettings;
+        _top.OpenData += ShowDataMenu;
+        _top.OpenCreate += ShowCreateMenu;
         _nav.SpaceChosen += id => { _onlyGroup = null; _library.SetActiveSpace(id); RefreshBoard(); };
         _nav.GroupChosen += id => { _onlyGroup = id; RefreshBoard(); };
         _nav.AddGroup += NewGroup;
         _library.Changed += () => OnLibraryChanged(true);
-        Resize += (_, _) => PlaceToast();
+        Resize += (_, _) => PlaceChrome();
         ResizeEnd += (_, _) => SaveBounds();
         FormClosing += (_, _) => SaveBounds();
         RefreshBoard();
@@ -93,6 +102,8 @@ internal sealed class MainForm : Form, IDesk
     public Palette Theme => _theme;
     public AppearanceSettings Appearance => _library.Document.Appearance;
     public bool Bulk => _bulkMode;
+    public WorkMode Mode => _session.Mode;
+    public string SearchQuery => _query;
     public string? FocusId => _focusId;
     internal Palette CurrentPalette => _theme;
 
@@ -255,17 +266,88 @@ internal sealed class MainForm : Form, IDesk
         });
     }
     public void NewGroup() => AddGroup();
+    public void NewSpace() => AddSpace();
+    public void OpenStyling() => OpenSettings();
+
+    public void MoveBookmark(string bookmarkId)
+    {
+        var choice = BulkMoveForm.Pick(this, _theme, _library.Document, false, true);
+        if (choice?.GroupId == null) return;
+        var subgroupId = choice.Value.SubgroupId;
+        if (!string.IsNullOrWhiteSpace(choice.Value.NewSubgroupName))
+        {
+            var added = _library.AddSubgroup(choice.Value.GroupId, choice.Value.NewSubgroupName, "blue");
+            if (!added.Ok) { Finish(added); return; }
+            subgroupId = Catalog.FindGroup(_library.Document, choice.Value.GroupId)?.Group.Subgroups.LastOrDefault()?.Id;
+        }
+        Finish(_library.MoveBookmarkTo(bookmarkId, choice.Value.GroupId, subgroupId, int.MaxValue));
+    }
+
+    public void OfferMoveGroup(string groupId)
+    {
+        var menu = CalmMenu.Create(_theme);
+        foreach (var space in _library.Document.Spaces)
+        {
+            var id = space.Id;
+            menu.Items.Add(CalmMenu.Item(space.Name, () => Finish(_library.MoveGroupToSpace(groupId, id, int.MaxValue))));
+        }
+        menu.Show(Cursor.Position);
+    }
+
+    public void DismissSearch()
+    {
+        var had = _query.Length > 0;
+        _query = "";
+        _top.ClearSearch();
+        if (had) RefreshBoard();
+        else ActiveControl = this;
+    }
+
+    public void CopyGroup(string groupId)
+    {
+        var hit = Catalog.FindGroup(_library.Document, groupId);
+        if (hit == null) return;
+        var lines = new List<string>();
+        void Take(Bookmark bookmark)
+        {
+            var text = bookmark.Kind switch
+            {
+                BookmarkKind.Email => string.IsNullOrWhiteSpace(bookmark.EmailTo) ? "" : "mailto:" + bookmark.EmailTo,
+                BookmarkKind.File or BookmarkKind.Folder => string.IsNullOrWhiteSpace(bookmark.Path) ? bookmark.Url : bookmark.Path,
+                _ => bookmark.Url
+            };
+            if (!string.IsNullOrWhiteSpace(text)) lines.Add(text);
+        }
+        foreach (var bookmark in hit.Value.Group.Bookmarks) Take(bookmark);
+        foreach (var subgroup in hit.Value.Group.Subgroups)
+            foreach (var bookmark in subgroup.Bookmarks) Take(bookmark);
+        if (lines.Count == 0)
+        {
+            ShowToast("No links to copy");
+            return;
+        }
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine, lines));
+            ShowToast(lines.Count == 1 ? "Link copied" : "Links copied");
+        }
+        catch
+        {
+            ShowToast("Couldn't copy");
+        }
+    }
     public void ShowTemplates() => OpenTemplates();
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (keyData == (Keys.Control | Keys.K)) { OpenSearch(); return true; }
+        if (keyData == (Keys.Control | Keys.K)) { _top.FocusSearch(); return true; }
         if (keyData == (Keys.Control | Keys.Z)) { Finish(_library.Undo()); return true; }
         if (keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.Shift | Keys.Z)) { Finish(_library.Redo()); return true; }
         if (keyData == (Keys.Control | Keys.N)) { CreateBookmark(FocusedGroup(), FocusedSubgroup()); return true; }
         if (keyData == (Keys.Control | Keys.Shift | Keys.N)) { AddGroup(); return true; }
         if (keyData == (Keys.Control | Keys.Oemcomma)) { OpenSettings(); return true; }
-        if (keyData == Keys.Escape && _bulkMode) { ToggleBulk(); return true; }
+        if (keyData == Keys.Escape && (_query.Length > 0 || _top.SearchHasFocus)) { DismissSearch(); return true; }
+        if (keyData == Keys.Escape && _bulkMode) { PickMode(WorkMode.View); return true; }
         if (keyData == Keys.Delete) { DeleteFocused(); return true; }
         if (keyData == (Keys.Alt | Keys.Up)) { Nudge(-1, false); return true; }
         if (keyData == (Keys.Alt | Keys.Down)) { Nudge(1, false); return true; }
@@ -294,6 +376,7 @@ internal sealed class MainForm : Form, IDesk
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        Application.RemoveMessageFilter(_wheel);
         _toastTimer.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
@@ -305,6 +388,9 @@ internal sealed class MainForm : Form, IDesk
     private void OnLibraryChanged(bool toast)
     {
         if (_savingBounds || IsDisposed) return;
+        if (!_keepMode)
+            _session.CompleteAction();
+        SyncMode();
         var key = AppearanceKey(_library.Document.Appearance);
         if (key != _appearanceKey)
         {
@@ -340,9 +426,9 @@ internal sealed class MainForm : Form, IDesk
         });
         var space = _library.Document.Spaces.FirstOrDefault(s => s.Id == ActiveId());
         Text = "Tabz — " + (space?.Name ?? "Main");
-        _top.Render(_library, _theme, _bulkMode);
+        _top.Render(_library, _theme, _session, _query);
         StyleBulk();
-        PlaceToast();
+        PlaceChrome();
     }
 
     private void BuildBulk()
@@ -370,8 +456,19 @@ internal sealed class MainForm : Form, IDesk
             if (choice == null) return;
             if (choice.Value.MoveGroups && choice.Value.SpaceId != null)
                 Finish(_library.BulkMoveGroups(_selectedGroups, choice.Value.SpaceId));
+            var subgroupId = choice.Value.SubgroupId;
+            if (!string.IsNullOrWhiteSpace(choice.Value.NewSubgroupName) && choice.Value.GroupId != null)
+            {
+                var added = _library.AddSubgroup(choice.Value.GroupId, choice.Value.NewSubgroupName, "blue");
+                if (!added.Ok)
+                {
+                    Finish(added);
+                    return;
+                }
+                subgroupId = Catalog.FindGroup(_library.Document, choice.Value.GroupId)?.Group.Subgroups.LastOrDefault()?.Id;
+            }
             if (choice.Value.MoveBookmarks && choice.Value.GroupId != null)
-                Finish(_library.BulkMoveBookmarks(_selectedBookmarks, choice.Value.MoveGroups ? Array.Empty<string>() : _selectedGroups, choice.Value.GroupId, choice.Value.SubgroupId));
+                Finish(_library.BulkMoveBookmarks(_selectedBookmarks, choice.Value.MoveGroups ? Array.Empty<string>() : _selectedGroups, choice.Value.GroupId, subgroupId));
         };
         _remove.Click += (_, _) =>
         {
@@ -380,27 +477,30 @@ internal sealed class MainForm : Form, IDesk
             _selectedGroups.Clear();
             RefreshBoard();
         };
-        _done.Click += (_, _) => ToggleBulk();
+        _done.Click += (_, _) => PickMode(WorkMode.View);
         _bulk.Resize += (_, _) => LayoutBulk();
     }
 
     private void StyleBulk()
     {
-        _bulk.Visible = _bulkMode;
-        _bulk.BackColor = _theme.Page;
-        _bulkLabel.ForeColor = _theme.Muted;
-        _bulkLabel.Text = _selectedBookmarks.Count + " bookmarks, " + _selectedGroups.Count + " groups";
+        _bulk.Visible = _bulkMode && (_selectedBookmarks.Count > 0 || _selectedGroups.Count > 0);
+        _bulk.BackColor = _theme.Pill;
+        _bulkLabel.ForeColor = _theme.Ink;
+        var count = _selectedBookmarks.Count;
+        _bulkLabel.Text = count == 1 ? "1 Bookmark" : count + " Bookmarks";
         foreach (var button in new[] { _highlight, _move, _remove, _done })
             button.Theme = _theme;
-        _done.Primary = true;
+        _done.Primary = false;
+        _done.Flat = true;
         LayoutBulk();
+        PlaceChrome();
     }
 
     private void LayoutBulk()
     {
         _bulkLabel.SetBounds(20, 12, 280, 32);
         var x = _bulk.Width - 20;
-        _done.SetBounds(x - 88, 11, 88, 34);
+        _done.SetBounds(x - 36, 11, 36, 34);
         _remove.SetBounds(_done.Left - 96, 11, 88, 34);
         _move.SetBounds(_remove.Left - 96, 11, 88, 34);
         _highlight.SetBounds(_move.Left - 118, 11, 110, 34);
@@ -414,33 +514,34 @@ internal sealed class MainForm : Form, IDesk
         _toast.CanRedo = _library.CanRedo;
         _toast.Visible = true;
         _toast.Invalidate();
-        PlaceToast();
+        PlaceChrome();
         _toast.BringToFront();
         _toastTimer.Stop();
         _toastTimer.Start();
     }
 
-    private void PlaceToast()
+    private void PlaceChrome()
     {
-        var width = Math.Min(520, Math.Max(280, ClientSize.Width - 80));
-        var bottom = ClientSize.Height - 18 - (_bulk.Visible ? _bulk.Height : 0);
-        _toast.SetBounds((ClientSize.Width - width) / 2, bottom - 44, width, 44);
+        var width = Math.Min(560, Math.Max(360, ClientSize.Width - 80));
+        var top = _top.Bottom + 8;
+        if (_bulk.Visible)
+        {
+            _bulk.SetBounds((ClientSize.Width - width) / 2, top, width, 52);
+            _bulk.BringToFront();
+            top += 60;
+        }
+        var toastWidth = Math.Min(480, width);
+        _toast.SetBounds((ClientSize.Width - toastWidth) / 2, top, toastWidth, 44);
     }
 
-    private void OpenSearch()
-    {
-        using var search = new SearchForm(_library, _theme);
-        if (search.ShowDialog(this) == DialogResult.OK && search.Chosen is SearchHit hit)
-        {
-            var found = Catalog.FindBookmark(_library.Document, hit.BookmarkId);
-            if (found != null) Activate(found.Value.Bookmark);
-        }
-    }
+    private void OpenSearch() => _top.FocusSearch();
 
     private void OpenSettings()
     {
+        _keepMode = true;
         using var settings = new SettingsForm(_library, _theme);
         settings.ShowDialog(this);
+        _keepMode = false;
         OnLibraryChanged(false);
     }
 
@@ -501,7 +602,9 @@ internal sealed class MainForm : Form, IDesk
             groupId = _library.Document.Spaces.FirstOrDefault(s => s.Id == ActiveId())?.Groups.LastOrDefault()?.Id;
             if (string.IsNullOrEmpty(groupId)) return;
         }
-        var request = BookmarkEditor.Show(this, _theme, _library.Document, null, ActiveId(), groupId, subgroupId);
+        var request = BookmarkEditor.Show(this, _theme, _library.Document, null, ActiveId(), groupId, subgroupId,
+            (space, name) => _library.AddGroup(space, name),
+            (group, name, color) => _library.AddSubgroup(group, name, color));
         if (request == null || request.Delete) return;
         if (!string.IsNullOrWhiteSpace(request.NewGroupName))
         {
@@ -524,7 +627,9 @@ internal sealed class MainForm : Form, IDesk
     {
         var hit = Catalog.FindBookmark(_library.Document, bookmark.Id);
         if (hit == null) return;
-        var request = BookmarkEditor.Show(this, _theme, _library.Document, hit.Value.Bookmark, hit.Value.Space.Id, hit.Value.Group.Id, hit.Value.Subgroup?.Id);
+        var request = BookmarkEditor.Show(this, _theme, _library.Document, hit.Value.Bookmark, hit.Value.Space.Id, hit.Value.Group.Id, hit.Value.Subgroup?.Id,
+            (space, name) => _library.AddGroup(space, name),
+            (group, name, color) => _library.AddSubgroup(group, name, color));
         if (request == null) return;
         if (request.Delete)
         {
@@ -559,18 +664,87 @@ internal sealed class MainForm : Form, IDesk
     {
         var space = _library.Document.Spaces.FirstOrDefault(s => s.Id == ActiveId());
         if (space == null || space.Groups.Count == 0) return;
-        _library.FoldSpace(space.Id, !space.Folded);
+        var allClosed = space.Groups.All(g => g.Collapsed && g.Subgroups.All(s => s.Collapsed));
+        _keepMode = true;
+        _library.SetSpaceCollapsed(space.Id, !allClosed);
+        _keepMode = false;
     }
 
-    private void ToggleBulk()
+    private void ToggleLayout()
     {
-        _bulkMode = !_bulkMode;
-        if (!_bulkMode)
+        _keepMode = true;
+        var next = _library.Document.Settings.Layout == DesktopLayout.Sidebar ? DesktopLayout.Main : DesktopLayout.Sidebar;
+        SetLayout(next);
+        _keepMode = false;
+    }
+
+    private void PickMode(WorkMode mode)
+    {
+        _session.Select(mode);
+        SyncMode();
+        RefreshBoard();
+    }
+
+    private void SyncMode()
+    {
+        var bulk = _session.Mode == WorkMode.Bulk;
+        if (_bulkMode && !bulk)
         {
             _selectedBookmarks.Clear();
             _selectedGroups.Clear();
         }
-        RefreshBoard();
+        _bulkMode = bulk;
+    }
+
+    private void CycleTheme()
+    {
+        _keepMode = true;
+        var next = _library.Document.Appearance.Copy();
+        next.Theme = next.Theme switch
+        {
+            ThemeMode.System => ThemeMode.Light,
+            ThemeMode.Light => ThemeMode.Dark,
+            _ => ThemeMode.System
+        };
+        _library.SetAppearance(next);
+        _keepMode = false;
+    }
+
+    private void ShowDataMenu()
+    {
+        var menu = CalmMenu.Create(_theme);
+        menu.Items.Add(CalmMenu.Item("Import browser HTML", () => DataActions.ImportHtml(this, _library, _theme)));
+        menu.Items.Add(CalmMenu.Item("Export HTML", () => DataActions.ExportHtml(this, _library)));
+        menu.Items.Add(CalmMenu.Item("Export JSON backup", () => DataActions.ExportJson(this, _library)));
+        menu.Items.Add(CalmMenu.Item("Import JSON backup", () => DataActions.MergeJson(this, _library, _theme)));
+        menu.Items.Add(CalmMenu.Item("Templates", OpenTemplates));
+        menu.Items.Add(CalmMenu.Item("Clear data", () => DataActions.Reset(this, _library, _theme)));
+        menu.Show(_top, new Point(_top.Width - 220, _top.Height - 8));
+    }
+
+    private void ShowCreateMenu()
+    {
+        var menu = CalmMenu.Create(_theme);
+        menu.Items.Add(CalmMenu.Item("New bookmark", () => CreateBookmark(FocusedGroup(), FocusedSubgroup())));
+        menu.Items.Add(CalmMenu.Item("New group", AddGroup));
+        menu.Items.Add(CalmMenu.Item("New subgroup", CreateSubgroup));
+        menu.Items.Add(CalmMenu.Item("New space", AddSpace));
+        menu.Items.Add(CalmMenu.Item("Templates", OpenTemplates));
+        menu.Items.Add(CalmMenu.Item("Import", () => DataActions.ImportHtml(this, _library, _theme)));
+        menu.Show(_top, new Point(_top.Width - 180, _top.Height - 8));
+    }
+
+    private void CreateSubgroup()
+    {
+        var groupId = FocusedGroup() ?? _library.Document.Spaces.FirstOrDefault(s => s.Id == ActiveId())?.Groups.FirstOrDefault()?.Id;
+        if (groupId == null)
+        {
+            Prompts.Tell(this, _theme, "Add a group first.");
+            return;
+        }
+        var answer = Prompts.AskSubgroup(this, _theme);
+        if (answer == null) return;
+        Finish(_library.AddSubgroup(groupId, answer.Value.Name, answer.Value.Color));
     }
 
     private void SetLayout(DesktopLayout layout)
@@ -705,5 +879,91 @@ internal sealed class MainForm : Form, IDesk
         var next = _library.Document.Appearance.Copy();
         edit(next);
         _library.SetAppearance(next);
+    }
+}
+
+internal static class DataActions
+{
+    public static void ImportHtml(IWin32Window owner, Library library, Palette theme)
+    {
+        using var dialog = new OpenFileDialog { Title = "Import bookmarks", Filter = "Bookmark HTML|*.html;*.htm|All files|*.*" };
+        if (dialog.ShowDialog(owner) != DialogResult.OK) return;
+        var html = File.ReadAllText(dialog.FileName);
+        var parsed = NetscapeBookmarks.Parse(html);
+        var groups = parsed.Spaces.Sum(space => space.Groups.Count);
+        var bookmarks = parsed.Spaces.Sum(space => space.Groups.Sum(group =>
+            group.Bookmarks.Count + group.Subgroups.Sum(subgroup => subgroup.Bookmarks.Count)));
+        var preview = bookmarks + " bookmarks in " + groups + " groups.\n\nImport them into the current space?";
+        if (MessageBox.Show(owner, preview, "Import bookmarks", MessageBoxButtons.OKCancel, MessageBoxIcon.None) != DialogResult.OK)
+            return;
+        var op = library.ImportNetscape(html, library.Document.ActiveSpaceId);
+        if (!op.Ok) Prompts.Tell(owner, theme, op.Error ?? "Nothing was imported.");
+    }
+
+    public static void ExportHtml(IWin32Window owner, Library library)
+    {
+        using var dialog = new SaveFileDialog { Title = "Export bookmarks", Filter = "Bookmark HTML|*.html", FileName = "tabz-bookmarks.html" };
+        if (dialog.ShowDialog(owner) != DialogResult.OK) return;
+        File.WriteAllText(dialog.FileName, library.ExportNetscape());
+    }
+
+    public static void ExportJson(IWin32Window owner, Library library)
+    {
+        using var dialog = new SaveFileDialog { Title = "Export JSON backup", Filter = "JSON|*.json", FileName = "tabz-data.json" };
+        if (dialog.ShowDialog(owner) != DialogResult.OK) return;
+        File.WriteAllText(dialog.FileName, library.ExportJson());
+    }
+
+    public static void MergeJson(IWin32Window owner, Library library, Palette theme)
+    {
+        using var dialog = new OpenFileDialog { Title = "Import a JSON backup", Filter = "JSON|*.json|All files|*.*" };
+        if (dialog.ShowDialog(owner) != DialogResult.OK) return;
+        var op = library.ImportMergeJson(File.ReadAllText(dialog.FileName));
+        if (!op.Ok) Prompts.Tell(owner, theme, op.Error ?? "Nothing was imported.");
+    }
+
+    public static void Reset(IWin32Window owner, Library library, Palette theme)
+    {
+        if (MessageBox.Show(owner, "Clear every space, group, and bookmark in this Tabz file?", "Clear data", MessageBoxButtons.OKCancel, MessageBoxIcon.None) != DialogResult.OK)
+            return;
+        var op = library.ResetAll();
+        if (!op.Ok) Prompts.Tell(owner, theme, op.Error ?? "Couldn't clear the data.");
+    }
+}
+
+internal sealed class WheelRouter : IMessageFilter
+{
+    private readonly MainForm _form;
+
+    public WheelRouter(MainForm form) => _form = form;
+
+    public bool PreFilterMessage(ref Message message)
+    {
+        if (message.Msg != 0x020A || _form.IsDisposed) return false;
+        var control = Control.FromHandle(message.HWnd);
+        if (control == null || control.FindForm() != _form) return false;
+        if (control is TextBoxBase or ComboBox) return false;
+        for (var cursor = control; cursor != null; cursor = cursor.Parent)
+        {
+            if (cursor is BoardView board)
+            {
+                Scroll(board, Delta(message.WParam));
+                return true;
+            }
+            if (cursor is NavPane nav)
+            {
+                Scroll(nav, Delta(message.WParam));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int Delta(IntPtr value) => (short)((value.ToInt64() >> 16) & 0xFFFF);
+
+    private static void Scroll(ScrollableControl target, int delta)
+    {
+        var offset = -target.AutoScrollPosition.Y;
+        target.AutoScrollPosition = new Point(0, Math.Max(0, offset - delta));
     }
 }

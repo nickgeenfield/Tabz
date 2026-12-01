@@ -1,19 +1,21 @@
 # Tabz
 
-Tabz is a portable Windows bookmark launchpad. It keeps a calm multi-column board of groups, optional subgroups, and compact link pills, and it runs from a folder with no installer.
+Tabz 1.0.3 (Build 3) is a portable Windows bookmark launchpad. It keeps a calm multi-column board of groups, optional subgroups, and compact link pills, and it runs from a folder with no installer.
 
-Build 2 stores everything in one readable `tabz-data.json` file next to `Tabz.exe` (or in a folder you choose). Favicons are cached in `favicons/` beside that file. The window, taskbar, and tray use the slate compass icon.
+Everything lives in one readable `tabz-data.json` file next to `Tabz.exe` (or in a folder you choose). Favicons are cached in `favicons/` beside that file. The window, taskbar, tray, and top-bar mark use the bookmark icon.
+
+The top bar, left to right: the Tabz mark, a sidebar toggle (board or sidebar), collapse/expand all, space pills with a `+` and scroll arrows, inline search, the view / edit / reorder / bulk modes with a lock, theme, styling, import and backup, and a round `+` for new bookmarks, groups, subgroups, and spaces. Active pills use a see-through pastel grey. Square corners and underlined group titles in Styling apply on both layouts and are saved with the board.
 
 ## Run
 
-Unzip `Tabz-Build-1.zip` anywhere on Windows 10 or 11 (64-bit) and start `Tabz.exe`.
+Unzip `Tabz-Build-3.zip` anywhere on Windows 10 or 11 (64-bit) and start `Tabz.exe`.
 
 The first launch can start from a template (Everyday Essentials, Work, or News & Reading). Untick anything you do not want before it is added. The permanent **Main** space cannot be deleted.
 
 ## Shortcuts
 
-- `Ctrl+K` searches the open space. `Tab` includes every space. Arrow keys and Enter launch a result.
-- `Ctrl+Z` undoes a bookmark, group, subgroup, or bulk change. `Ctrl+Y` redoes it. The toast at the bottom has the same actions.
+- `Ctrl+K` focuses search. `Esc`, the `×` in the box, or a click on empty board space clears it.
+- `Ctrl+Z` undoes a bookmark, group, subgroup, or bulk change. `Ctrl+Y` redoes it. Bulk actions show an undo toast at the top.
 - `Ctrl+N` adds a bookmark. `Ctrl+Shift+N` adds a group. `Ctrl+,` opens settings.
 - `Alt+Up` / `Alt+Down` reorder the focused space, group, subgroup, or bookmark.
 - `Alt+Left` / `Alt+Right` do the same, and move a bookmark into the previous or next list.

@@ -44,7 +44,8 @@ internal sealed class SettingsForm : Form
         scroll.Controls.Add(Caption(theme, "Font", 24, y));
         scroll.Controls.Add(fontBox);
         y += 64;
-        var density = Choices(scroll, "Density", y, "Compact", "Default", "Comfortable");
+        y = Header(scroll, "Bookmarks", y);
+        var density = Choices(scroll, "Font size", y, "Compact", "Default", "Comfortable");
         density.SelectedIndex = (int)appearance.Density;
         y += 64;
         var corners = Choices(scroll, "Corners", y, "Rounded", "Square");
@@ -101,6 +102,7 @@ internal sealed class SettingsForm : Form
             fillingDetail = false;
         }
         FillDetail();
+        y = Header(scroll, "Bookmark groups", y);
         var titles = Choices(scroll, "Group titles", y, "Clean", "Underlined");
         titles.SelectedIndex = appearance.TitleStyle == GroupTitleStyle.Underlined ? 1 : 0;
         y += 64;
@@ -337,35 +339,13 @@ internal sealed class SettingsForm : Form
         return save + backup;
     }
 
-    private void ImportHtml()
-    {
-        using var dialog = new OpenFileDialog { Title = "Import bookmarks", Filter = "Bookmark HTML|*.html;*.htm|All files|*.*" };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var op = _library.ImportNetscape(File.ReadAllText(dialog.FileName), _library.Document.ActiveSpaceId);
-        if (!op.Ok) Prompts.Tell(this, _theme, op.Error ?? "Nothing was imported.");
-    }
+    private void ImportHtml() => DataActions.ImportHtml(this, _library, _theme);
 
-    private void ExportHtml()
-    {
-        using var dialog = new SaveFileDialog { Title = "Export bookmarks", Filter = "Bookmark HTML|*.html", FileName = "tabz-bookmarks.html" };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        File.WriteAllText(dialog.FileName, _library.ExportNetscape());
-    }
+    private void ExportHtml() => DataActions.ExportHtml(this, _library);
 
-    private void MergeJson()
-    {
-        using var dialog = new OpenFileDialog { Title = "Merge a JSON backup", Filter = "JSON|*.json|All files|*.*" };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var op = _library.ImportMergeJson(File.ReadAllText(dialog.FileName));
-        if (!op.Ok) Prompts.Tell(this, _theme, op.Error ?? "Nothing was merged.");
-    }
+    private void MergeJson() => DataActions.MergeJson(this, _library, _theme);
 
-    private void ExportJson()
-    {
-        using var dialog = new SaveFileDialog { Title = "Export JSON backup", Filter = "JSON|*.json", FileName = "tabz-data.json" };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        File.WriteAllText(dialog.FileName, _library.ExportJson());
-    }
+    private void ExportJson() => DataActions.ExportJson(this, _library);
 
     private int Header(Panel parent, string text, int y)
     {

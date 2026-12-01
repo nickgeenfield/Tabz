@@ -198,8 +198,11 @@ internal static class Redraw
 internal static class AppIcons
 {
     private static Icon? _icon;
+    private static Image? _logo;
+    private static Stream? _logoStream;
 
     public static Icon Icon => _icon ??= Load();
+    public static Image? Logo => _logo ??= LoadLogo();
 
     public static void Apply(Form form) => form.Icon = Icon;
 
@@ -208,6 +211,12 @@ internal static class AppIcons
         var stream = typeof(AppIcons).Assembly.GetManifestResourceStream("Tabz.App.Assets.tabz.ico");
         if (stream != null) return new Icon(stream);
         return SystemIcons.Application;
+    }
+
+    private static Image? LoadLogo()
+    {
+        _logoStream = typeof(AppIcons).Assembly.GetManifestResourceStream("Tabz.App.Assets.tabz.png");
+        return _logoStream == null ? null : Image.FromStream(_logoStream);
     }
 }
 
@@ -245,6 +254,10 @@ internal static class BackgroundActions
         menu.Items.Add(CalmMenu.Item("Pick background image…", () => desk.PickBackgroundImage()));
         menu.Items.Add(fit);
         menu.Items.Add(CalmMenu.Item("Clear background image", () => desk.ClearBackgroundImage()));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(CalmMenu.Item("New group", () => desk.NewGroup()));
+        menu.Items.Add(CalmMenu.Item("New space", () => desk.NewSpace()));
+        menu.Items.Add(CalmMenu.Item("Styling", () => desk.OpenStyling()));
         menu.Show(owner, point);
     }
 }

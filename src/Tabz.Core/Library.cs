@@ -388,6 +388,40 @@ public sealed class Library
         Touch();
     }
 
+    public void SetSpaceCollapsed(string spaceId, bool collapsed)
+    {
+        var space = Catalog.FindSpace(Document, spaceId);
+        if (space == null || space.Groups.Count == 0) return;
+        var changed = space.Folded != collapsed;
+        space.Folded = collapsed;
+        foreach (var group in space.Groups)
+        {
+            if (group.Collapsed != collapsed)
+            {
+                group.Collapsed = collapsed;
+                changed = true;
+            }
+            foreach (var subgroup in group.Subgroups)
+            {
+                if (subgroup.Collapsed == collapsed) continue;
+                subgroup.Collapsed = collapsed;
+                changed = true;
+            }
+        }
+        if (changed) Touch();
+    }
+
+    public OpResult ResetAll()
+    {
+        Document = TabzDocument.CreateNew();
+        DocumentJson.EnsureInvariants(Document);
+        _history.Clear();
+        LastActionLabel = "Data cleared";
+        Persist();
+        Changed?.Invoke();
+        return OpResult.Done();
+    }
+
     public OpResult BulkDelete(IReadOnlyCollection<string> bookmarkIds, IReadOnlyCollection<string> groupIds)
     {
         var (bookmarks, groups) = CountDeletion(bookmarkIds, groupIds);
@@ -406,8 +440,10 @@ public sealed class Library
     {
         if (!bookmarkIds.Any() && !groupIds.Any()) return OpResult.Fail("Select bookmarks or groups first.");
         var normalized = PaletteColors.NormalizeHighlight(color);
-        Change(normalized == null ? "Cleared highlights" : "Highlighted selection", () =>
-            Bulk.Highlight(Document, bookmarkIds, groupIds, normalized));
+        var label = normalized == null
+            ? "Cleared highlights"
+            : bookmarkIds.Any() ? "Bookmarks highlighted" : "Groups highlighted";
+        Change(label, () => Bulk.Highlight(Document, bookmarkIds, groupIds, normalized));
         return OpResult.Done();
     }
 
@@ -690,6 +726,12 @@ public sealed class Library
         public bool CanRedo => _redo.Count > 0;
         public string? UndoLabel => _undo.Count == 0 ? null : _undo[^1].Label;
         public string? RedoLabel => _redo.Count == 0 ? null : _redo[^1].Label;
+
+        public void Clear()
+        {
+            _undo.Clear();
+            _redo.Clear();
+        }
 
         public void Push(string label, string json)
         {

@@ -41,6 +41,14 @@ internal interface IDesk
     void SetImageFit(ImageFit fit);
     void PickBackgroundImage();
     void ClearBackgroundImage();
+    WorkMode Mode { get; }
+    string SearchQuery { get; }
+    void DismissSearch();
+    void CopyGroup(string groupId);
+    void NewSpace();
+    void OpenStyling();
+    void MoveBookmark(string bookmarkId);
+    void OfferMoveGroup(string groupId);
 }
 
 internal readonly record struct Payload(string Kind, string A, string B)
@@ -96,6 +104,7 @@ internal class QuietButton : Control, IButtonControl
     public bool Flat { get; set; }
     public bool AlignLeft { get; set; }
     public bool QuietText { get; set; }
+    public bool Soft { get; set; }
     public Palette? Theme { get; set; }
     public DialogResult DialogResult { get; set; } = DialogResult.None;
 
@@ -164,11 +173,17 @@ internal class QuietButton : Control, IButtonControl
         var border = theme?.Line ?? SystemColors.ControlDark;
         var ink = theme?.Ink ?? SystemColors.ControlText;
         var filled = Primary || Active || _hover || _down || !Flat;
-        if (Primary || Active)
+        if (Primary || (Active && !Soft))
         {
             fill = theme?.Chip ?? Color.Black;
             ink = theme?.ChipText ?? Color.White;
             border = fill;
+        }
+        else if (Active && Soft)
+        {
+            fill = theme?.SoftFill ?? Color.FromArgb(232, 233, 236);
+            ink = theme?.Ink ?? SystemColors.ControlText;
+            border = theme?.Line ?? SystemColors.ControlDark;
         }
         else if (_hover || _down)
         {
@@ -178,7 +193,7 @@ internal class QuietButton : Control, IButtonControl
         {
             fill = theme?.Pill ?? Color.White;
         }
-        if (!Primary && !Active && QuietText && theme != null) ink = theme.Muted;
+        if (!Primary && !(Active && Soft) && !Active && QuietText && theme != null) ink = theme.Muted;
         var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
         var radius = Icon != IconKind.None && Label.Length == 0 ? Height / 2f : (Primary || Active ? Height / 2f : theme?.Radius ?? 8);
         using (var path = Geo.Round(rect, radius))
@@ -217,7 +232,16 @@ internal static class CalmMenu
             ShowImageMargin = false,
             Padding = new Padding(4, 4, 4, 4)
         };
-        menu.Closed += (_, _) => menu.Dispose();
+        // Closed runs before ToolStripMenuItem.Click (see MenuSafety). Dispose afterwards.
+        menu.Closed += (_, _) =>
+        {
+            var host = menu.SourceControl?.FindForm() ?? Form.ActiveForm;
+            if (host != null && host.IsHandleCreated && !host.IsDisposed)
+                host.BeginInvoke(new Action(() =>
+                {
+                    if (!menu.IsDisposed) menu.Dispose();
+                }));
+        };
         return menu;
     }
 

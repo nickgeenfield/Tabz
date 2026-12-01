@@ -10,7 +10,15 @@ internal enum IconKind
     Sidebar,
     Copy,
     ChevronDown,
+    ChevronUp,
     ChevronRight,
+    Bookmark,
+    Pencil,
+    Hand,
+    Lock,
+    Unlock,
+    Palette,
+    Sun,
     Globe,
     File,
     Folder,
@@ -87,6 +95,54 @@ internal static class Icons
                     new PointF(cx, cy + 2.4f),
                     new PointF(l + w - 1, cy - 2f)
                 });
+                break;
+            case IconKind.ChevronUp:
+                g.DrawLines(pen, new[]
+                {
+                    new PointF(l + 1, cy + 2f),
+                    new PointF(cx, cy - 2.4f),
+                    new PointF(l + w - 1, cy + 2f)
+                });
+                break;
+            case IconKind.Bookmark:
+                g.DrawRectangle(pen, l + 3, t + 1, w - 7, h - 3);
+                g.FillPolygon(fill, new[]
+                {
+                    new PointF(l + w * 0.42f, t + 1),
+                    new PointF(l + w * 0.64f, t + 1),
+                    new PointF(l + w * 0.64f, t + h * 0.5f),
+                    new PointF(l + w * 0.53f, t + h * 0.36f),
+                    new PointF(l + w * 0.42f, t + h * 0.5f)
+                });
+                break;
+            case IconKind.Pencil:
+                g.DrawLine(pen, l + 3, t + h - 3, l + w - 4, t + 3);
+                g.DrawLine(pen, l + w - 6, t + 2, l + w - 2, t + 6);
+                break;
+            case IconKind.Hand:
+                g.DrawArc(pen, l + 2, t + 3, w * 0.72f, h * 0.55f, 200, 150);
+                g.DrawLine(pen, l + 4, cy, l + 4, t + h - 3);
+                g.DrawLine(pen, l + w - 4, cy, l + w - 4, t + h - 4);
+                g.DrawLine(pen, l + 4, t + h - 3, l + w - 4, t + h - 4);
+                break;
+            case IconKind.Lock:
+                g.DrawArc(pen, cx - 4, t + 1, 8, 8, 180, 180);
+                g.DrawRectangle(pen, cx - 5, cy - 1, 10, 8);
+                break;
+            case IconKind.Unlock:
+                g.DrawArc(pen, cx - 7, t + 1, 8, 8, 200, 160);
+                g.DrawRectangle(pen, cx - 4, cy - 1, 10, 8);
+                break;
+            case IconKind.Palette:
+                g.DrawEllipse(pen, l + 1, t + 1, w - 3, h - 3);
+                g.FillEllipse(fill, cx - 1.5f, cy - 1.5f, 3, 3);
+                break;
+            case IconKind.Sun:
+                g.DrawEllipse(pen, cx - 3, cy - 3, 6, 6);
+                g.DrawLine(pen, cx, t + 1, cx, t + 3.2f);
+                g.DrawLine(pen, cx, t + h - 3.2f, cx, t + h - 1);
+                g.DrawLine(pen, l + 1, cy, l + 3.2f, cy);
+                g.DrawLine(pen, l + w - 3.2f, cy, l + w - 1, cy);
                 break;
             case IconKind.ChevronRight:
                 g.DrawLines(pen, new[]

@@ -259,7 +259,7 @@ internal sealed class TemplateForm : Form
     }
 }
 
-internal readonly record struct BulkChoice(bool MoveGroups, string? SpaceId, bool MoveBookmarks, string? GroupId, string? SubgroupId);
+internal readonly record struct BulkChoice(bool MoveGroups, string? SpaceId, bool MoveBookmarks, string? GroupId, string? SubgroupId, string? NewSubgroupName = null);
 
 internal sealed class BulkMoveForm : Form
 {
@@ -283,7 +283,8 @@ internal sealed class BulkMoveForm : Form
         if (spaces.Items.Count > 0) spaces.SelectedIndex = 0;
         var marks = new CheckBox { Text = "Move bookmarks into a group", AutoSize = true, Location = new Point(20, 90), Checked = anyBookmarks, ForeColor = theme.Ink, BackColor = theme.Page };
         var dest = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(20, 118), Width = 410 };
-        var subs = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(20, 154), Width = 410 };
+        var subs = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(20, 154), Width = 250 };
+        var fresh = new TextField(theme, "New subgroup") { Location = new Point(278, 150), Width = 152 };
         foreach (var space in document.Spaces)
         {
             foreach (var group in space.Groups)
@@ -318,10 +319,11 @@ internal sealed class BulkMoveForm : Form
                 (spaces.SelectedItem as Opt)?.Id,
                 marks.Checked,
                 (dest.SelectedItem as Opt)?.Id,
-                string.IsNullOrEmpty((subs.SelectedItem as Opt)?.Id) ? null : (subs.SelectedItem as Opt)?.Id);
+                string.IsNullOrEmpty((subs.SelectedItem as Opt)?.Id) ? null : (subs.SelectedItem as Opt)?.Id,
+                string.IsNullOrWhiteSpace(fresh.Box.Text) ? null : fresh.Box.Text.Trim());
             DialogResult = DialogResult.OK;
         };
-        Controls.AddRange(new Control[] { groups, spaces, marks, dest, subs, cancel, move });
+        Controls.AddRange(new Control[] { groups, spaces, marks, dest, subs, fresh, cancel, move });
         AcceptButton = move;
         CancelButton = cancel;
     }

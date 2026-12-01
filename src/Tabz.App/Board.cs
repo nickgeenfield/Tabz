@@ -31,12 +31,12 @@ internal sealed class PillControl : Control
         get
         {
             var text = Ui.Measure(_bookmark.Title, _desk.Theme.Ui);
-            var copy = ShowsCopy ? 22 : 0;
+            var copy = 22;
             return 8 + _desk.Theme.IconSize + 8 + text + copy + 12;
         }
     }
 
-    private bool ShowsCopy => LaunchTargets.ShowsCopy(_bookmark, _desk.Appearance);
+    private bool ShowsCopy => _hover || LaunchTargets.ShowsCopy(_bookmark, _desk.Appearance);
     private Rectangle CopyBounds => new(Width - 26, (Height - 16) / 2, 16, 16);
 
     protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -48,7 +48,7 @@ internal sealed class PillControl : Control
         if (copy != _copyHover) { _copyHover = copy; Invalidate(); }
         if (_down is Point start && e.Button == MouseButtons.Left && !_dragged)
         {
-            if (Math.Abs(e.X - start.X) > 4 || Math.Abs(e.Y - start.Y) > 4)
+            if (DragMetrics.Passed(e.X - start.X, e.Y - start.Y))
             {
                 _dragged = true;
                 _down = null;
@@ -109,7 +109,8 @@ internal sealed class PillControl : Control
         if (e.Button == MouseButtons.Left && !_dragged)
         {
             if (ShowsCopy && CopyBounds.Contains(e.Location)) _desk.CopyBookmark(_bookmark);
-            else if (_desk.Bulk) _desk.SelectBookmark(_bookmark.Id);
+            else if (_desk.Mode == WorkMode.Bulk) _desk.SelectBookmark(_bookmark.Id);
+            else if (_desk.Mode == WorkMode.Edit) _desk.EditBookmark(_bookmark);
             else _desk.Activate(_bookmark);
         }
         _dragged = false;
@@ -134,7 +135,12 @@ internal sealed class PillControl : Control
         var (back, border) = string.IsNullOrEmpty(highlight) ? (theme.Pill, theme.PillBorder) : theme.Tint(highlight);
         if (_hover && string.IsNullOrEmpty(highlight)) back = theme.PillHover;
         var selected = _desk.IsBookmarkSelected(_bookmark.Id);
-        if (selected) border = theme.Ink;
+        if (selected)
+        {
+            border = Color.FromArgb(96, 140, 196);
+            back = theme.Dark ? Color.FromArgb(36, 44, 58) : Color.FromArgb(232, 240, 248);
+        }
+        if (_desk.Mode == WorkMode.Reorder) Cursor = Cursors.SizeAll;
         var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
         using var path = Geo.Round(rect, theme.Radius);
         using var fill = new SolidBrush(back);
@@ -272,6 +278,9 @@ internal sealed class GroupHeader : Control
     private bool _hover;
     private Point? _down;
     private bool _dragged;
+    private Rectangle CopyBounds => new(Width - (_desk.Mode == WorkMode.Edit ? 78 : 28), 6, 18, 18);
+    private Rectangle PlusBounds => new(Width - 52, 6, 18, 18);
+    private Rectangle DeleteBounds => new(Width - 26, 4, 20, 22);
 
     public GroupHeader(IDesk desk, Group group, string spaceId, int index)
     {
@@ -299,7 +308,7 @@ internal sealed class GroupHeader : Control
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (_down is Point start && e.Button == MouseButtons.Left && !_dragged && (Math.Abs(e.X - start.X) > 4 || Math.Abs(e.Y - start.Y) > 4))
+        if (_down is Point start && e.Button == MouseButtons.Left && !_dragged && DragMetrics.Passed(e.X - start.X, e.Y - start.Y))
         {
             _dragged = true;
             _down = null;
@@ -313,8 +322,13 @@ internal sealed class GroupHeader : Control
         if (e.Button == MouseButtons.Right) { Menus.Group(this, e.Location, _group, _desk); return; }
         if (e.Button == MouseButtons.Left && !_dragged)
         {
-            if (e.X < 22 || !_desk.Bulk) _desk.ToggleGroup(_group.Id);
-            else _desk.SelectGroup(_group.Id);
+            if (_desk.Mode == WorkMode.Edit && PlusBounds.Contains(e.Location)) _desk.AddBookmark(_group.Id, null);
+            else if (_desk.Mode == WorkMode.Edit && DeleteBounds.Contains(e.Location)) _desk.DeleteGroup(_group.Id);
+            else if (_hover && CopyBounds.Contains(e.Location)) _desk.CopyGroup(_group.Id);
+            else if (e.X < 22) _desk.ToggleGroup(_group.Id);
+            else if (_desk.Mode == WorkMode.Edit) _desk.RenameGroup(_group.Id);
+            else if (_desk.Mode == WorkMode.Bulk) _desk.SelectGroup(_group.Id);
+            else _desk.ToggleGroup(_group.Id);
         }
         _dragged = false;
         base.OnMouseUp(e);
@@ -363,10 +377,18 @@ internal sealed class GroupHeader : Control
         TextRenderer.DrawText(g, text, font, new Rectangle(28, 0, Math.Max(10, Width - 32), Height), theme.Ink, Ui.TextFlags);
         if (theme.TitleStyle == GroupTitleStyle.Underlined)
         {
-            using var pen = new Pen(theme.Line);
+            using var pen = new Pen(theme.Muted, 1.4f);
             var underline = Math.Min(Width - 28, width + 2);
             g.DrawLine(pen, 28, Height - 4, 28 + underline, Height - 4);
         }
+        if (_hover)
+            Icons.Draw(g, CopyBounds, IconKind.Copy, theme.Faint, 1.15f);
+        if (_desk.Mode == WorkMode.Edit)
+        {
+            Icons.Draw(g, PlusBounds, IconKind.Plus, theme.Muted, 1.3f);
+            TextRenderer.DrawText(g, "×", theme.Ui, DeleteBounds, theme.Muted, Ui.TextFlags);
+        }
+        if (_desk.Mode == WorkMode.Reorder) Cursor = Cursors.SizeAll;
     }
 }
 
@@ -406,7 +428,7 @@ internal sealed class SubgroupHeader : Control
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (_down is Point start && e.Button == MouseButtons.Left && !_dragged && (Math.Abs(e.X - start.X) > 4 || Math.Abs(e.Y - start.Y) > 4))
+        if (_down is Point start && e.Button == MouseButtons.Left && !_dragged && DragMetrics.Passed(e.X - start.X, e.Y - start.Y))
         {
             _dragged = true;
             _down = null;
@@ -418,7 +440,11 @@ internal sealed class SubgroupHeader : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         if (e.Button == MouseButtons.Right) Menus.Subgroup(this, e.Location, _subgroup, _groupId, _desk);
-        else if (e.Button == MouseButtons.Left && !_dragged) _desk.ToggleSubgroup(_subgroup.Id);
+        else if (e.Button == MouseButtons.Left && !_dragged)
+        {
+            if (e.X < 36 || _desk.Mode != WorkMode.Edit) _desk.ToggleSubgroup(_subgroup.Id);
+            else _desk.RenameSubgroup(_subgroup.Id);
+        }
         _dragged = false;
         base.OnMouseUp(e);
     }
@@ -538,6 +564,7 @@ internal sealed class GroupColumn : Panel
     private bool _dropHot;
     private bool _dropBefore;
     public string GroupId => _groupId;
+    public bool HasContent { get; private set; }
 
     public GroupColumn(IDesk desk, Group group, string spaceId, int index, bool spaceFolded)
     {
@@ -550,23 +577,27 @@ internal sealed class GroupColumn : Panel
         _expanded = desk.Bulk || (!spaceFolded && !group.Collapsed);
         _header = new GroupHeader(desk, group, spaceId, index);
         Controls.Add(_header);
-        if (group.Bookmarks.Count > 0)
+        var direct = group.Bookmarks.Where(bookmark => Show(bookmark, group.Name)).ToList();
+        if (direct.Count > 0)
         {
             _direct = new LinkStack(desk, group.Id, null);
-            foreach (var bookmark in group.Bookmarks)
+            foreach (var bookmark in direct)
                 _direct.Add(MakePill(bookmark));
             Controls.Add(_direct);
         }
         for (var i = 0; i < group.Subgroups.Count; i++)
         {
             var subgroup = group.Subgroups[i];
+            var visible = subgroup.Bookmarks.Where(bookmark => Show(bookmark, group.Name, subgroup.Name)).ToList();
+            var named = Matches(group.Name) || Matches(subgroup.Name);
+            if (visible.Count == 0 && !named && desk.SearchQuery.Trim().Length > 0) continue;
             var header = new SubgroupHeader(desk, subgroup, group.Id, i);
             LinkStack? links = null;
             var open = desk.Bulk || !subgroup.Collapsed;
-            if (open)
+            if (open && visible.Count > 0)
             {
                 links = new LinkStack(desk, group.Id, subgroup.Id);
-                foreach (var bookmark in subgroup.Bookmarks)
+                foreach (var bookmark in visible)
                     links.Add(MakePill(bookmark));
             }
             _subs.Add((header, links));
@@ -576,6 +607,27 @@ internal sealed class GroupColumn : Panel
         _add = new AddRow(desk, group.Id);
         Controls.Add(_add);
         AllowDrop = true;
+        HasContent = desk.SearchQuery.Trim().Length == 0
+            || Matches(group.Name)
+            || (_direct?.Controls.Count ?? 0) > 0
+            || _subs.Count > 0;
+    }
+
+    private bool Matches(string name)
+    {
+        var query = _desk.SearchQuery.Trim();
+        return query.Length > 0 && name.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool Show(Bookmark bookmark, params string[] names)
+    {
+        var query = _desk.SearchQuery.Trim();
+        if (query.Length == 0) return true;
+        if (names.Any(name => name.Contains(query, StringComparison.OrdinalIgnoreCase))) return true;
+        return bookmark.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || bookmark.Url.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || bookmark.Path.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || bookmark.EmailTo.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
     private PillControl MakePill(Bookmark bookmark)
@@ -694,7 +746,16 @@ internal sealed class GroupColumn : Panel
         var g = e.Graphics;
         Surface.Paint(g, this);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        if (theme.Surface == GroupSurfaceStyle.Separated)
+        var sidebar = false;
+        for (Control? parent = this; parent != null; parent = parent.Parent)
+        {
+            if (parent is BoardView view)
+            {
+                sidebar = view.Mode?.SingleColumn == true;
+                break;
+            }
+        }
+        if (theme.Surface == GroupSurfaceStyle.Separated && !sidebar)
         {
             var rect = new RectangleF(1, 1, Width - 3, Height - 3);
             using var path = Geo.Round(rect, theme.Radius + 4);
@@ -756,8 +817,13 @@ internal sealed class BoardCanvas : Panel
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
-        if (e.Button == MouseButtons.Right && Parent is BoardView board && board.Mode != null)
-            BackgroundActions.ShowMenu(this, e.Location, board.Mode.Desk);
+        if (Parent is BoardView board && board.Mode != null)
+        {
+            if (e.Button == MouseButtons.Right)
+                BackgroundActions.ShowMenu(this, e.Location, board.Mode.Desk);
+            else if (e.Button == MouseButtons.Left)
+                board.Mode.Desk.DismissSearch();
+        }
         base.OnMouseUp(e);
     }
 }
@@ -776,6 +842,7 @@ internal sealed class BoardView : Panel
         Ui.Prepare(this);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         AutoScroll = true;
+        HorizontalScroll.Enabled = false;
         Controls.Add(_canvas);
         Resize += (_, _) => LayoutTiles();
     }
@@ -801,23 +868,30 @@ internal sealed class BoardView : Panel
             var groups = space.Groups.Where(g => mode.OnlyGroupId == null || g.Id == mode.OnlyGroupId).ToList();
             if (groups.Count == 0)
             {
-                Empty = new EmptyBoard(mode.Desk);
-                Empty.Dock = DockStyle.Fill;
-                Controls.Add(Empty);
-                Empty.BringToFront();
-                _canvas.Visible = false;
+                ShowEmpty(mode.Desk, null);
                 return;
             }
             _canvas.Visible = true;
+            var searching = mode.Desk.SearchQuery.Trim().Length > 0;
             for (var i = 0; i < groups.Count; i++)
             {
                 var column = new GroupColumn(mode.Desk, groups[i], space.Id, i, space.Folded);
+                if (!column.HasContent)
+                {
+                    column.Dispose();
+                    continue;
+                }
                 foreach (var pill in column.Pills)
                     _tips.SetToolTip(pill, column.TipFor(pill.Bookmark));
                 _tiles.Add(column);
                 _canvas.Controls.Add(column);
             }
-            if (mode.OnlyGroupId == null)
+            if (_tiles.Count == 0 && searching)
+            {
+                ShowEmpty(mode.Desk, "No bookmarks match.");
+                return;
+            }
+            if (!searching && mode.OnlyGroupId == null)
             {
                 var tile = new NewGroupTile(mode.Desk);
                 _tiles.Add(tile);
@@ -903,7 +977,20 @@ internal sealed class BoardView : Panel
             y += rowHeight[row] + gap;
         }
         var contentWidth = theme.Pad * 2 + cols * colWidth + Math.Max(0, cols - 1) * gap;
-        _canvas.Size = new Size(Math.Max(contentWidth, ClientSize.Width), y + theme.Pad);
+        var width = Math.Max(ClientSize.Width, contentWidth);
+        _canvas.Size = new Size(width, y + theme.Pad);
+        AutoScrollMinSize = new Size(0, _canvas.Height);
+        HorizontalScroll.Enabled = false;
+        HorizontalScroll.Visible = false;
+    }
+
+    private void ShowEmpty(IDesk desk, string? message)
+    {
+        Empty = new EmptyBoard(desk, message);
+        Empty.Dock = DockStyle.Fill;
+        Controls.Add(Empty);
+        Empty.BringToFront();
+        _canvas.Visible = false;
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -914,8 +1001,13 @@ internal sealed class BoardView : Panel
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
-        if (e.Button == MouseButtons.Right && _mode != null)
-            BackgroundActions.ShowMenu(this, e.Location, _mode.Desk);
+        if (_mode != null)
+        {
+            if (e.Button == MouseButtons.Right)
+                BackgroundActions.ShowMenu(this, e.Location, _mode.Desk);
+            else if (e.Button == MouseButtons.Left)
+                _mode.Desk.DismissSearch();
+        }
         base.OnMouseUp(e);
     }
 
@@ -947,22 +1039,25 @@ internal sealed class RenderMode
 
 internal sealed class EmptyBoard : Panel
 {
-    public EmptyBoard(IDesk desk)
+    public EmptyBoard(IDesk desk, string? message = null)
     {
         var theme = desk.Theme;
         BackColor = theme.Page;
+        var searching = message != null;
         var title = new Label
         {
-            Text = "Nothing in this space yet.",
-            AutoSize = true,
+            Text = message ?? "Nothing in this space yet.",
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font(theme.Family, 16f, FontStyle.Regular, GraphicsUnit.Point),
             ForeColor = theme.Ink,
             BackColor = theme.Page
         };
         var body = new Label
         {
-            Text = "Add a group, or start from a template.",
-            AutoSize = true,
+            Text = searching ? "Try another word, or clear the search." : "Add a group, or start from a template.",
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point),
             ForeColor = theme.Muted,
             BackColor = theme.Page
@@ -974,18 +1069,27 @@ internal sealed class EmptyBoard : Panel
         {
             if (FindForm() is MainForm form) form.ShowTemplates();
         };
+        add.Visible = !searching;
+        templates.Visible = !searching;
         Controls.Add(title);
         Controls.Add(body);
         Controls.Add(add);
         Controls.Add(templates);
         Resize += (_, _) =>
         {
-            var w = Math.Max(320, ClientSize.Width);
-            title.Location = new Point((w - title.Width) / 2, Math.Max(40, ClientSize.Height / 2 - 70));
-            body.Location = new Point((w - body.Width) / 2, title.Bottom + 8);
-            var row = add.Width + 10 + templates.Width;
-            add.Location = new Point((w - row) / 2, body.Bottom + 18);
-            templates.Location = new Point(add.Right + 10, add.Top);
+            var inner = Math.Max(160, ClientSize.Width - 48);
+            var y = Math.Max(36, (ClientSize.Height - 140) / 2);
+            title.SetBounds(24, y, inner, 36);
+            body.SetBounds(24, title.Bottom + 6, inner, 28);
+            if (!add.Visible) return;
+            var row = add.Width + 12 + templates.Width;
+            var x = 24 + Math.Max(0, (inner - row) / 2);
+            add.SetBounds(x, body.Bottom + 22, add.Width, add.Height);
+            templates.SetBounds(add.Right + 12, add.Top, templates.Width, templates.Height);
+        };
+        MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) desk.DismissSearch();
         };
     }
 }
@@ -1044,7 +1148,9 @@ internal sealed class NavPane : Panel
     {
         Ui.Prepare(this);
         AutoScroll = true;
+        HorizontalScroll.Enabled = false;
         Width = 248;
+        BorderStyle = BorderStyle.None;
     }
 
     public void Render(TabzDocument document, string spaceId, Palette theme, IDesk desk)
@@ -1092,6 +1198,8 @@ internal sealed class NavPane : Panel
         add.SetBounds(12, y + 6, Width - 28, 32);
         Controls.Add(add);
         AutoScrollMinSize = new Size(0, add.Bottom + 20);
+        HorizontalScroll.Enabled = false;
+        HorizontalScroll.Visible = false;
     }
 
     private int Heading(Palette theme, string text, int y)
@@ -1116,6 +1224,7 @@ internal sealed class NavPane : Panel
             Label = text,
             Theme = theme,
             Active = active,
+            Soft = true,
             Ghost = !active,
             Flat = true,
             AlignLeft = true,
@@ -1151,6 +1260,7 @@ internal static class Menus
             highlight.DropDownItems.Add(CalmMenu.Item(PaletteColors.Label(chosen), () => desk.Highlight(bookmark.Id, chosen)));
         }
         menu.Items.Add(highlight);
+        menu.Items.Add(CalmMenu.Item("Move", () => desk.MoveBookmark(bookmark.Id)));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(CalmMenu.Item("Delete", () => desk.DeleteBookmark(bookmark.Id)));
         menu.Show(owner, point);
@@ -1162,6 +1272,8 @@ internal static class Menus
         menu.Items.Add(CalmMenu.Item("Rename", () => desk.RenameGroup(group.Id)));
         menu.Items.Add(CalmMenu.Item("New bookmark", () => desk.AddBookmark(group.Id, null)));
         menu.Items.Add(CalmMenu.Item("New subgroup", () => desk.AddSubgroup(group.Id)));
+        menu.Items.Add(CalmMenu.Item("Copy all links", () => desk.CopyGroup(group.Id)));
+        menu.Items.Add(CalmMenu.Item("Move to space", () => desk.OfferMoveGroup(group.Id)));
         menu.Items.Add(CalmMenu.Item("Open all", () => desk.OpenAllGroup(group.Id)));
         menu.Items.Add(CalmMenu.Item(group.Collapsed ? "Expand" : "Collapse", () => desk.ToggleGroup(group.Id)));
         menu.Items.Add(CalmMenu.Item("Select", () => desk.SelectGroup(group.Id)));

@@ -26,8 +26,8 @@ public static class FontChoices
 
 public static class PaletteColors
 {
-    public static readonly string[] Dots = ["blue", "green", "amber", "rose", "purple", "neutral"];
-    public static readonly string[] Highlights = ["blue", "green", "amber", "rose", "purple"];
+    public static readonly string[] Dots = ["blue", "red", "green", "yellow", "purple", "orange", "amber", "rose", "neutral"];
+    public static readonly string[] Highlights = ["blue", "red", "green", "yellow", "purple", "orange", "amber", "rose"];
 
     public static bool IsDot(string? value) =>
         value != null && Dots.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase);
@@ -44,10 +44,13 @@ public static class PaletteColors
     public static string Label(string? value) => (value ?? "").ToLowerInvariant() switch
     {
         "blue" => "Blue",
+        "red" => "Red",
         "green" => "Green",
+        "yellow" => "Yellow",
+        "purple" => "Purple",
+        "orange" => "Orange",
         "amber" => "Amber",
         "rose" => "Rose",
-        "purple" => "Purple",
         "neutral" => "Neutral",
         _ => "None"
     };

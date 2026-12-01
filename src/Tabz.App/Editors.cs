@@ -209,6 +209,10 @@ internal sealed class BookmarkEditor : Form
     private readonly QuietButton _cancel;
     private readonly QuietButton _save;
     private readonly QuietButton _newGroupButton;
+    private readonly QuietButton _newSubgroupButton;
+    private readonly Label _titleCaption;
+    private readonly Label _kindCaption;
+    private readonly Label _addressCaption;
     private readonly QuietButton? _deleteButton;
     private string? _highlight;
     private bool _makingGroup;
@@ -225,12 +229,17 @@ internal sealed class BookmarkEditor : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(480, 640);
+        AutoScaleMode = AutoScaleMode.None;
+        AutoScroll = true;
+        ClientSize = new Size(500, 680);
         BackColor = theme.Page;
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+        _titleCaption = Caption(theme, "Title");
+        _kindCaption = Caption(theme, "Link type");
+        _addressCaption = Caption(theme, "Address");
         _title = new TextField(theme, "Gmail");
         _kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
-        _kind.Items.AddRange(new object[] { "Web", "File", "Folder", "Email" });
+        _kind.Items.AddRange(new object[] { "Website", "File", "Folder", "Email" });
         _url = new TextField(theme, "https://");
         _path = new TextField(theme, @"C:\Folder\file");
         _browse = new QuietButton { Label = "Browse", Theme = theme, Width = 96, Height = 34 };
@@ -289,7 +298,8 @@ internal sealed class BookmarkEditor : Form
         SelectGroup(groupId, subgroupId);
         _cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel, Width = 96, Height = 34 };
         _save = new QuietButton { Label = "Save", Primary = true, Theme = theme, Width = 96, Height = 34 };
-        _newGroupButton = new QuietButton { Label = "New group", Theme = theme, Width = 110, Height = 34 };
+        _newGroupButton = new QuietButton { Label = "+ New group", Theme = theme, Width = 130, Height = 28 };
+        _newSubgroupButton = new QuietButton { Label = "+ New subgroup", Theme = theme, Width = 140, Height = 28 };
         _deleteButton = null;
         if (_editing)
         {
@@ -302,8 +312,36 @@ internal sealed class BookmarkEditor : Form
             };
         }
         _save.Click += (_, _) => Save(existing?.Id);
-        _newGroupButton.Click += (_, _) => { _makingGroup = !_makingGroup; Reflow(); };
-        Controls.AddRange(new Control[] { _title, _kind, _url, _path, _browse, _email, _subject, _body, _copy, _space, _group, _subgroup, _newGroup, _error, _cancel, _save, _newGroupButton });
+        _newGroupButton.Click += (_, _) =>
+        {
+            if (CreateGroup == null)
+            {
+                _makingGroup = !_makingGroup;
+                Reflow();
+                return;
+            }
+            var name = Prompts.Ask(this, _theme, "New group", "Group name");
+            if (string.IsNullOrWhiteSpace(name)) return;
+            CreateGroup(CurrentSpace(), name);
+            FillGroups();
+            if (_group.Items.Count > 0) _group.SelectedIndex = _group.Items.Count - 1;
+        };
+        _newSubgroupButton.Click += (_, _) =>
+        {
+            var groupId = CurrentGroup();
+            if (string.IsNullOrEmpty(groupId))
+            {
+                _error.Text = "Choose a group first.";
+                return;
+            }
+            if (CreateSubgroup == null) return;
+            var answer = Prompts.AskSubgroup(this, _theme);
+            if (answer == null) return;
+            CreateSubgroup(groupId, answer.Value.Name, answer.Value.Color);
+            FillSubgroups();
+            if (_subgroup.Items.Count > 1) _subgroup.SelectedIndex = _subgroup.Items.Count - 1;
+        };
+        Controls.AddRange(new Control[] { _titleCaption, _kindCaption, _addressCaption, _title, _kind, _url, _path, _browse, _email, _subject, _body, _copy, _space, _group, _subgroup, _newGroup, _error, _cancel, _save, _newGroupButton, _newSubgroupButton });
         foreach (var swatch in _swatches) Controls.Add(swatch);
         if (_deleteButton != null) Controls.Add(_deleteButton);
         AcceptButton = _save;
@@ -315,11 +353,25 @@ internal sealed class BookmarkEditor : Form
 
     public BookmarkRequest? Result { get; private set; }
 
-    public static BookmarkRequest? Show(IWin32Window owner, Palette theme, TabzDocument document, Bookmark? existing, string spaceId, string? groupId, string? subgroupId)
+    public Action<string, string>? CreateGroup { get; set; }
+    public Action<string, string, string>? CreateSubgroup { get; set; }
+
+    public static BookmarkRequest? Show(IWin32Window owner, Palette theme, TabzDocument document, Bookmark? existing, string spaceId, string? groupId, string? subgroupId, Action<string, string>? createGroup = null, Action<string, string, string>? createSubgroup = null)
     {
         using var editor = new BookmarkEditor(theme, document, existing, spaceId, groupId, subgroupId);
+        editor.CreateGroup = createGroup;
+        editor.CreateSubgroup = createSubgroup;
         return editor.ShowDialog(owner) == DialogResult.OK ? editor.Result : null;
     }
+
+    private static Label Caption(Palette theme, string text) => new()
+    {
+        Text = text,
+        AutoSize = false,
+        Height = 18,
+        ForeColor = theme.Muted,
+        BackColor = theme.Page
+    };
 
     private void Save(string? id)
     {
@@ -370,7 +422,13 @@ internal sealed class BookmarkEditor : Form
             if (dialog.ShowDialog(this) == DialogResult.OK) _path.Box.Text = dialog.SelectedPath;
             return;
         }
-        using var files = new OpenFileDialog { Title = "Choose a file" };
+        using var files = new OpenFileDialog
+        {
+            Title = "Choose a file",
+            DereferenceLinks = FilePickerPolicy.DereferenceLinks,
+            ValidateNames = FilePickerPolicy.ValidateNames,
+            CheckFileExists = FilePickerPolicy.CheckFileExists
+        };
         if (files.ShowDialog(this) == DialogResult.OK) _path.Box.Text = files.FileName;
     }
 
@@ -454,8 +512,10 @@ internal sealed class BookmarkEditor : Form
     private void Reflow()
     {
         var y = 16;
-        Place(_title, 18, y, 444, 34); y += 42;
-        Place(_kind, 18, y, 200, 28); y += 40;
+        Place(_titleCaption, 18, y, 444, 18); y += 20;
+        Place(_title, 18, y, 460, 36); y += 48;
+        Place(_kindCaption, 18, y, 444, 18); y += 20;
+        Place(_kind, 18, y, 220, 28); y += 44;
         var kind = Kind();
         _url.Visible = kind == BookmarkKind.Web;
         _path.Visible = kind is BookmarkKind.File or BookmarkKind.Folder;
@@ -463,12 +523,20 @@ internal sealed class BookmarkEditor : Form
         _email.Visible = kind == BookmarkKind.Email;
         _subject.Visible = kind == BookmarkKind.Email;
         _body.Visible = kind == BookmarkKind.Email;
-        if (_url.Visible) { Place(_url, 18, y, 444, 34); y += 42; }
+        _addressCaption.Visible = _url.Visible || _path.Visible || _email.Visible;
+        _addressCaption.Text = kind switch
+        {
+            BookmarkKind.Email => "Email",
+            BookmarkKind.File or BookmarkKind.Folder => "File or folder",
+            _ => "Website"
+        };
+        if (_addressCaption.Visible) { Place(_addressCaption, 18, y, 444, 18); y += 20; }
+        if (_url.Visible) { Place(_url, 18, y, 460, 36); y += 48; }
         if (_path.Visible)
         {
-            Place(_path, 18, y, 340, 34);
-            _browse.SetBounds(366, y, 96, 34);
-            y += 42;
+            Place(_path, 18, y, 350, 36);
+            _browse.SetBounds(376, y, 102, 36);
+            y += 48;
         }
         if (_email.Visible)
         {
@@ -485,17 +553,24 @@ internal sealed class BookmarkEditor : Form
         y += 36;
         _copy.SetBounds(18, y, 220, 24); y += 34;
         Place(_space, 18, y, 210, 28);
-        Place(_group, 240, y, 222, 28); y += 36;
+        Place(_group, 240, y, 200, 28);
+        _newGroupButton.SetBounds(448, y, 130, 28); y += 40;
         _newGroup.Visible = _makingGroup;
         _subgroup.Visible = !_makingGroup;
-        if (_makingGroup) { Place(_newGroup, 18, y, 444, 34); y += 42; }
-        else { Place(_subgroup, 18, y, 444, 28); y += 36; }
+        _newSubgroupButton.Visible = !_makingGroup;
+        if (_makingGroup) { Place(_newGroup, 18, y, 460, 36); y += 48; }
+        else
+        {
+            Place(_subgroup, 18, y, 300, 28);
+            _newSubgroupButton.SetBounds(326, y, 140, 28);
+            y += 40;
+        }
         _error.SetBounds(18, y, 444, 32); y += 36;
         _cancel.SetBounds(260, y, 96, 34);
         _save.SetBounds(366, y, 96, 34);
         _newGroupButton.SetBounds(18, y, 110, 34);
         _deleteButton?.SetBounds(136, y, 96, 34);
-        ClientSize = new Size(480, y + 56);
+        ClientSize = new Size(500, Math.Min(760, y + 64));
     }
 
     private static void Place(Control control, int x, int y, int w, int h) => control.SetBounds(x, y, w, h);

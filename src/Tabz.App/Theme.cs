@@ -20,6 +20,7 @@ internal sealed class Palette : IDisposable
     public Color Chip { get; private set; }
     public Color ChipText { get; private set; }
     public Color Hover { get; private set; }
+    public Color SoftFill { get; private set; }
     public Color Input { get; private set; }
     public Color Toast { get; private set; }
     public Color ToastText { get; private set; }
@@ -70,7 +71,7 @@ internal sealed class Palette : IDisposable
             Density.Comfortable => (11.5f, 12f, 9.5f, 38, 18, 10, 260, 32, 32),
             _ => (10f, 10.5f, 8.5f, 32, 16, 8, 228, 26, 28)
         };
-        if (appearance.Corners == CornerStyle.Square) radius = 2;
+        radius = CornerMetrics.Radius(appearance.Corners, radius);
         var palette = new Palette
         {
             Dark = !light,
@@ -97,12 +98,13 @@ internal sealed class Palette : IDisposable
             palette.Line = Color.FromArgb(228, 228, 231);
             palette.Pill = Color.White;
             palette.PillBorder = Color.FromArgb(228, 228, 231);
-            palette.PillHover = Color.FromArgb(250, 250, 251);
+            palette.PillHover = Color.FromArgb(236, 236, 239);
             palette.Card = Color.White;
             palette.CardBorder = Color.FromArgb(236, 236, 238);
             palette.Chip = Color.FromArgb(17, 17, 17);
             palette.ChipText = Color.White;
             palette.Hover = Color.FromArgb(238, 238, 240);
+            palette.SoftFill = Color.FromArgb(232, 233, 236);
             palette.Input = Color.White;
             palette.Toast = Color.FromArgb(22, 22, 24);
             palette.ToastText = Color.FromArgb(244, 244, 245);
@@ -122,6 +124,7 @@ internal sealed class Palette : IDisposable
             palette.Chip = Color.FromArgb(244, 244, 245);
             palette.ChipText = Color.FromArgb(17, 17, 17);
             palette.Hover = Color.FromArgb(42, 42, 46);
+            palette.SoftFill = Color.FromArgb(52, 54, 62);
             palette.Input = Color.FromArgb(28, 28, 32);
             palette.Toast = Color.FromArgb(244, 244, 245);
             palette.ToastText = Color.FromArgb(22, 22, 24);
@@ -136,6 +139,9 @@ internal sealed class Palette : IDisposable
         "amber" => Color.FromArgb(212, 146, 10),
         "rose" => Color.FromArgb(232, 93, 117),
         "purple" => Color.FromArgb(139, 92, 246),
+        "red" => Color.FromArgb(220, 76, 86),
+        "yellow" => Color.FromArgb(214, 176, 48),
+        "orange" => Color.FromArgb(224, 122, 48),
         _ => Dark ? Color.FromArgb(156, 163, 175) : Color.FromArgb(156, 163, 175)
     };
 
@@ -151,6 +157,9 @@ internal sealed class Palette : IDisposable
                 "amber" => (Color.FromArgb(42, 36, 22), Color.FromArgb(67, 60, 34)),
                 "rose" => (Color.FromArgb(44, 28, 32), Color.FromArgb(74, 48, 54)),
                 "purple" => (Color.FromArgb(36, 28, 50), Color.FromArgb(60, 48, 80)),
+                "red" => (Color.FromArgb(48, 28, 30), Color.FromArgb(78, 46, 50)),
+                "yellow" => (Color.FromArgb(46, 40, 22), Color.FromArgb(74, 64, 34)),
+                "orange" => (Color.FromArgb(48, 34, 22), Color.FromArgb(78, 54, 34)),
                 "neutral" => (Color.FromArgb(34, 34, 38), Color.FromArgb(52, 52, 58)),
                 _ => (Pill, PillBorder)
             };
@@ -162,6 +171,9 @@ internal sealed class Palette : IDisposable
             "amber" => (Color.FromArgb(251, 243, 224), Color.FromArgb(243, 228, 192)),
             "rose" => (Color.FromArgb(253, 236, 238), Color.FromArgb(248, 213, 218)),
             "purple" => (Color.FromArgb(243, 238, 251), Color.FromArgb(228, 217, 245)),
+            "red" => (Color.FromArgb(252, 234, 234), Color.FromArgb(244, 210, 210)),
+            "yellow" => (Color.FromArgb(252, 246, 220), Color.FromArgb(240, 226, 176)),
+            "orange" => (Color.FromArgb(252, 238, 224), Color.FromArgb(242, 214, 186)),
             "neutral" => (Color.FromArgb(243, 243, 245), Color.FromArgb(228, 228, 231)),
             _ => (Pill, PillBorder)
         };

@@ -21,7 +21,7 @@ internal sealed class SpaceChip : QuietButton
     protected override void OnMouseMove(MouseEventArgs e)
     {
         if (_down is Point start && e.Button == MouseButtons.Left && !_dragged
-            && (Math.Abs(e.X - start.X) > 4 || Math.Abs(e.Y - start.Y) > 4))
+            && DragMetrics.Passed(e.X - start.X, e.Y - start.Y))
         {
             _dragged = true;
             _down = null;
@@ -87,6 +87,7 @@ internal sealed class SpaceStrip : Panel
                 Theme = theme,
                 Active = active,
                 Flat = true,
+                Soft = true,
                 QuietText = !active,
                 Height = 30,
                 Width = Math.Max(48, Ui.Measure(space.Name, theme.Ui) + 22),
@@ -152,41 +153,80 @@ internal sealed class SpaceStrip : Panel
 
 internal sealed class TopBar : Panel
 {
+    private readonly QuietButton _sidebar = new() { Icon = IconKind.Sidebar, Width = 32, Height = 32, Flat = true, Soft = true };
+    private readonly QuietButton _collapse = new() { Icon = IconKind.ChevronUp, Width = 32, Height = 32, Flat = true };
+    private readonly QuietButton _scrollLeft = new() { Label = "<", Width = 22, Height = 30, Flat = true };
+    private readonly QuietButton _scrollRight = new() { Label = ">", Width = 22, Height = 30, Flat = true };
     private readonly SpaceStrip _spaces = new();
-    private readonly QuietButton _fold = new() { Height = 32, Flat = true };
-    private readonly QuietButton _select = new() { Height = 32, Flat = true };
-    private readonly QuietButton _board = new() { Icon = IconKind.Board, Width = 32, Height = 32, Flat = true };
-    private readonly QuietButton _sidebar = new() { Icon = IconKind.Sidebar, Width = 32, Height = 32, Flat = true };
-    private readonly QuietButton _search = new() { Icon = IconKind.Search, Width = 32, Height = 32, Flat = true };
-    private readonly QuietButton _settings = new() { Icon = IconKind.Settings, Width = 32, Height = 32, Flat = true };
+    private readonly Panel _search = new() { Height = 32 };
+    private readonly TextBox _query = new() { BorderStyle = BorderStyle.None };
+    private readonly QuietButton _clear = new() { Label = "×", Width = 22, Height = 22, Flat = true };
+    private readonly QuietButton _view = new() { Icon = IconKind.Bookmark, Width = 32, Height = 32, Flat = true, Soft = true };
+    private readonly QuietButton _edit = new() { Icon = IconKind.Pencil, Width = 32, Height = 32, Flat = true, Soft = true };
+    private readonly QuietButton _reorder = new() { Icon = IconKind.Hand, Width = 32, Height = 32, Flat = true, Soft = true };
+    private readonly QuietButton _bulk = new() { Icon = IconKind.Check, Width = 32, Height = 32, Flat = true, Soft = true };
+    private readonly QuietButton _lock = new() { Icon = IconKind.Unlock, Width = 32, Height = 32, Flat = true, Soft = true };
+    private readonly QuietButton _themeButton = new() { Icon = IconKind.Sun, Width = 32, Height = 32, Flat = true };
+    private readonly QuietButton _style = new() { Icon = IconKind.Palette, Width = 32, Height = 32, Flat = true };
+    private readonly QuietButton _data = new() { Icon = IconKind.Folder, Width = 32, Height = 32, Flat = true };
+    private readonly QuietButton _create = new() { Icon = IconKind.Plus, Width = 36, Height = 36, Primary = true };
     private readonly ToolTip _tips = new() { InitialDelay = 400 };
     private Palette? _theme;
-    private string _count = "";
-    private int _countX;
+    private bool _quiet;
+    private bool _arrows;
 
     public TopBar()
     {
-        Height = 60;
+        Height = 64;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-        Controls.AddRange(new Control[] { _spaces, _fold, _select, _board, _sidebar, _search, _settings });
-        _fold.Click += (_, _) => ToggleFold?.Invoke();
-        _select.Click += (_, _) => ToggleBulk?.Invoke();
-        _board.Click += (_, _) => ShowBoard?.Invoke();
-        _sidebar.Click += (_, _) => ShowSidebar?.Invoke();
-        _search.Click += (_, _) => Search?.Invoke();
-        _settings.Click += (_, _) => Settings?.Invoke();
+        _search.Controls.Add(_query);
+        _search.Controls.Add(_clear);
+        Controls.AddRange(new Control[]
+        {
+            _sidebar, _collapse, _scrollLeft, _spaces, _scrollRight, _search,
+            _view, _edit, _reorder, _bulk, _lock, _themeButton, _style, _data, _create
+        });
+        _sidebar.Click += (_, _) => ToggleLayout?.Invoke();
+        _collapse.Click += (_, _) => ToggleFold?.Invoke();
+        _scrollLeft.Click += (_, _) => NudgeSpaces(-140);
+        _scrollRight.Click += (_, _) => NudgeSpaces(140);
+        _view.Click += (_, _) => ModePicked?.Invoke(WorkMode.View);
+        _edit.Click += (_, _) => ModePicked?.Invoke(WorkMode.Edit);
+        _reorder.Click += (_, _) => ModePicked?.Invoke(WorkMode.Reorder);
+        _bulk.Click += (_, _) => ModePicked?.Invoke(WorkMode.Bulk);
+        _lock.Click += (_, _) => ToggleLock?.Invoke();
+        _themeButton.Click += (_, _) => CycleTheme?.Invoke();
+        _style.Click += (_, _) => OpenStyle?.Invoke();
+        _data.Click += (_, _) => OpenData?.Invoke();
+        _create.Click += (_, _) => OpenCreate?.Invoke();
+        _query.TextChanged += (_, _) =>
+        {
+            _clear.Visible = _query.TextLength > 0;
+            if (!_quiet) QueryChanged?.Invoke(_query.Text);
+        };
+        _clear.Click += (_, _) =>
+        {
+            _query.Clear();
+            QueryDismissed?.Invoke();
+        };
         _spaces.SpaceSelected += id => SpaceSelected?.Invoke(id);
         _spaces.AddSpace += () => AddSpace?.Invoke();
         _spaces.RenameSpace += id => RenameSpace?.Invoke(id);
         _spaces.DeleteSpace += id => DeleteSpace?.Invoke(id);
         _spaces.ReorderSpace += (id, index) => ReorderSpace?.Invoke(id, index);
         _spaces.MoveGroupToSpace += (group, space) => MoveGroupToSpace?.Invoke(group, space);
-        _tips.SetToolTip(_board, "Board layout");
-        _tips.SetToolTip(_sidebar, "Sidebar layout");
-        _tips.SetToolTip(_search, "Search  Ctrl+K");
-        _tips.SetToolTip(_settings, "Settings");
-        _tips.SetToolTip(_fold, "Fold or unfold this space");
-        _tips.SetToolTip(_select, "Select bookmarks and groups");
+        _tips.SetToolTip(_sidebar, "Board or sidebar");
+        _tips.SetToolTip(_collapse, "Collapse or expand all");
+        _tips.SetToolTip(_view, "View");
+        _tips.SetToolTip(_edit, "Edit");
+        _tips.SetToolTip(_reorder, "Reorder");
+        _tips.SetToolTip(_bulk, "Bulk select");
+        _tips.SetToolTip(_lock, "Lock the current mode");
+        _tips.SetToolTip(_themeButton, "System, light, or dark");
+        _tips.SetToolTip(_style, "Styling");
+        _tips.SetToolTip(_data, "Import and backup");
+        _tips.SetToolTip(_create, "Create");
+        _tips.SetToolTip(_clear, "Clear search");
     }
 
     public event Action<string>? SpaceSelected;
@@ -196,54 +236,110 @@ internal sealed class TopBar : Panel
     public event Action<string, int>? ReorderSpace;
     public event Action<string, string>? MoveGroupToSpace;
     public event Action? ToggleFold;
-    public event Action? ToggleBulk;
-    public event Action? ShowBoard;
-    public event Action? ShowSidebar;
-    public event Action? Search;
-    public event Action? Settings;
+    public event Action? ToggleLayout;
+    public event Action<WorkMode>? ModePicked;
+    public event Action? ToggleLock;
+    public event Action<string>? QueryChanged;
+    public event Action? QueryDismissed;
+    public event Action? CycleTheme;
+    public event Action? OpenStyle;
+    public event Action? OpenData;
+    public event Action? OpenCreate;
 
-    public void Render(Library library, Palette theme, bool bulk)
+    public bool SearchHasFocus => _query.Focused || _query.ContainsFocus;
+
+    public void FocusSearch()
+    {
+        _query.Focus();
+        _query.SelectAll();
+    }
+
+    public void ClearSearch()
+    {
+        _quiet = true;
+        _query.Clear();
+        _quiet = false;
+        _clear.Visible = false;
+    }
+
+    public void Render(Library library, Palette theme, WorkSession session, string query)
     {
         _theme = theme;
         BackColor = theme.Page;
         var space = library.Document.Spaces.FirstOrDefault(s => s.Id == library.Document.ActiveSpaceId);
-        var count = 0;
-        if (space != null)
-        {
-            foreach (var group in space.Groups)
-                count += group.Bookmarks.Count + group.Subgroups.Sum(s => s.Bookmarks.Count);
-        }
-        _count = count == 1 ? "1 link" : count + " links";
-        _fold.Theme = theme;
-        _fold.Label = space?.Folded == true ? "Unfold" : "Fold";
-        _fold.Width = 78;
-        _select.Theme = theme;
-        _select.Active = bulk;
-        _select.Label = bulk ? "Done" : "Select";
-        _select.Width = 78;
-        _board.Theme = theme;
-        _board.Active = library.Document.Settings.Layout == DesktopLayout.Main;
-        _sidebar.Theme = theme;
+        var collapsed = space?.Folded == true || (space != null && space.Groups.Count > 0 && space.Groups.All(g => g.Collapsed));
+        Apply(theme, _sidebar, _collapse, _scrollLeft, _scrollRight, _clear, _view, _edit, _reorder, _bulk, _lock, _themeButton, _style, _data);
+        _create.Theme = theme;
         _sidebar.Active = library.Document.Settings.Layout == DesktopLayout.Sidebar;
-        _search.Theme = theme;
-        _settings.Theme = theme;
+        _collapse.Icon = collapsed ? IconKind.ChevronDown : IconKind.ChevronUp;
+        _view.Active = session.Mode == WorkMode.View;
+        _edit.Active = session.Mode == WorkMode.Edit;
+        _reorder.Active = session.Mode == WorkMode.Reorder;
+        _bulk.Active = session.Mode == WorkMode.Bulk;
+        _lock.Icon = session.Locked ? IconKind.Lock : IconKind.Unlock;
+        _lock.Active = session.Locked;
+        _themeButton.Icon = library.Document.Appearance.Theme switch
+        {
+            ThemeMode.Light => IconKind.Sun,
+            ThemeMode.Dark => IconKind.Palette,
+            _ => IconKind.Settings
+        };
+        _search.BackColor = theme.Input;
+        _query.BackColor = theme.Input;
+        _query.ForeColor = theme.Ink;
+        _query.Font = theme.Ui;
+        Native.Cue(_query, "Search bookmarks...    Ctrl+K");
+        _quiet = true;
+        if (_query.Text != query) _query.Text = query;
+        _quiet = false;
+        _clear.Visible = _query.TextLength > 0;
         _spaces.Render(library.Document, theme);
         PerformLayout();
         Invalidate();
     }
 
+    private static void Apply(Palette theme, params QuietButton[] buttons)
+    {
+        foreach (var button in buttons) button.Theme = theme;
+    }
+
+    private void NudgeSpaces(int delta)
+    {
+        var origin = _spaces.AutoScrollPosition;
+        _spaces.AutoScrollPosition = new Point(Math.Max(0, -origin.X + delta), 0);
+    }
+
     protected override void OnLayout(LayoutEventArgs e)
     {
-        var y = 14;
+        var y = 16;
         var right = Width - 16;
-        _settings.SetBounds(right - 32, y, 32, 32);
-        _search.SetBounds(_settings.Left - 36, y, 32, 32);
-        _sidebar.SetBounds(_search.Left - 36, y, 32, 32);
-        _board.SetBounds(_sidebar.Left - 36, y, 32, 32);
-        _select.SetBounds(_board.Left - 86, y, 78, 32);
-        _fold.SetBounds(_select.Left - 84, y, 78, 32);
-        _countX = _fold.Left - 78;
-        _spaces.SetBounds(92, 13, Math.Max(40, _countX - 100), 34);
+        _create.SetBounds(right - 36, y - 2, 36, 36);
+        _data.SetBounds(_create.Left - 40, y, 32, 32);
+        _style.SetBounds(_data.Left - 36, y, 32, 32);
+        _themeButton.SetBounds(_style.Left - 36, y, 32, 32);
+        _lock.SetBounds(_themeButton.Left - 40, y, 32, 32);
+        _bulk.SetBounds(_lock.Left - 34, y, 32, 32);
+        _reorder.SetBounds(_bulk.Left - 34, y, 32, 32);
+        _edit.SetBounds(_reorder.Left - 34, y, 32, 32);
+        _view.SetBounds(_edit.Left - 34, y, 32, 32);
+        _search.SetBounds(_view.Left - 228, y, 216, 32);
+        _query.SetBounds(28, 8, _search.Width - 56, 18);
+        _clear.SetBounds(_search.Width - 26, 5, 22, 22);
+        _sidebar.SetBounds(100, y, 32, 32);
+        _collapse.SetBounds(136, y, 32, 32);
+        var spaceLeft = 176;
+        var spaceRight = _search.Left - 8;
+        _arrows = _spaces.AutoScrollMinSize.Width > Math.Max(80, spaceRight - spaceLeft);
+        _scrollLeft.Visible = _arrows;
+        _scrollRight.Visible = _arrows;
+        if (_arrows)
+        {
+            _scrollLeft.SetBounds(spaceLeft, y + 1, 22, 30);
+            _scrollRight.SetBounds(spaceRight - 22, y + 1, 22, 30);
+            _spaces.SetBounds(_scrollLeft.Right + 4, 15, Math.Max(40, _scrollRight.Left - _scrollLeft.Right - 8), 34);
+        }
+        else
+            _spaces.SetBounds(spaceLeft, 15, Math.Max(40, spaceRight - spaceLeft), 34);
         base.OnLayout(e);
     }
 
@@ -254,12 +350,21 @@ internal sealed class TopBar : Panel
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(theme?.Page ?? Color.White);
         if (theme == null) return;
-        Icons.DrawCompass(g, new Rectangle(16, 18, 24, 24));
-        TextRenderer.DrawText(g, "tabz", theme.Strong, new Rectangle(46, 0, 50, Height), theme.Ink, Ui.TextFlags);
-        if (_countX > 150)
-            TextRenderer.DrawText(g, _count, theme.Small, new Rectangle(_countX, 0, 72, Height), theme.Faint, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-        using var line = new Pen(theme.Line);
-        g.DrawLine(line, 0, Height - 1, Width, Height - 1);
+        if (AppIcons.Logo != null)
+            g.DrawImage(AppIcons.Logo, new Rectangle(16, 16, 32, 32));
+        else
+            Icons.Draw(g, new Rectangle(16, 18, 24, 24), IconKind.Bookmark, theme.Ink, 1.4f);
+        TextRenderer.DrawText(g, "tabz", theme.Strong, new Rectangle(52, 0, 46, Height), theme.Ink, Ui.TextFlags);
+        var search = _search.Bounds;
+        using var box = Geo.Round(new RectangleF(search.X, search.Y, search.Width, search.Height), 16);
+        using var border = new Pen(theme.Line);
+        g.DrawPath(border, box);
+        Icons.Draw(g, new Rectangle(search.X + 8, search.Y + 8, 16, 16), IconKind.Search, theme.Faint, 1.3f);
+        var modes = Rectangle.Union(_view.Bounds, _lock.Bounds);
+        modes.Inflate(4, 4);
+        using var pill = Geo.Round(modes, 18);
+        using var wash = new SolidBrush(Color.FromArgb(theme.Dark ? 36 : 18, theme.Ink));
+        g.FillPath(wash, pill);
     }
 }
 
