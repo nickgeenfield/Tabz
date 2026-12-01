@@ -73,6 +73,8 @@ public static class DocumentJson
                         CleanBookmark(bookmark);
                 }
                 if (string.IsNullOrWhiteSpace(group.Name)) group.Name = "Group";
+                group.Color = string.IsNullOrWhiteSpace(group.Color) ? "" : PaletteColors.NormalizeDot(group.Color);
+                if (string.IsNullOrWhiteSpace(space.BackgroundImagePath)) space.BackgroundImagePath = null;
             }
             if (string.IsNullOrWhiteSpace(space.Name))
                 space.Name = space.IsMain ? "Main" : "Space";

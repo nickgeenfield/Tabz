@@ -237,6 +237,36 @@ public static class EmptySpaceLayout
     }
 }
 
+public static class MoveDialogLayout
+{
+    public static IReadOnlyList<DialogSlot> Measure(float scale, int clientWidth, bool namingGroup)
+    {
+        var factor = scale < 1f ? 1f : scale;
+        int S(int value) => Math.Max(1, (int)Math.Round(value * factor));
+        var pad = S(16);
+        var width = Math.Max(S(240), clientWidth - pad * 2);
+        var y = pad;
+        var gap = S(6);
+        var rows = new List<DialogSlot>();
+        void Full(string name, int height)
+        {
+            rows.Add(new DialogSlot(name, new Box(pad, y, width, height)));
+            y += height + gap;
+        }
+        Full("spaceLabel", S(16));
+        Full("space", S(32));
+        Full("groupLabel", S(16));
+        Full("group", S(32));
+        if (namingGroup) Full("newGroup", S(36));
+        Full("subLabel", S(16));
+        Full("subgroup", S(32));
+        var button = S(96);
+        rows.Add(new DialogSlot("cancel", new Box(pad + width - button * 2 - gap, y + S(8), button, S(34))));
+        rows.Add(new DialogSlot("move", new Box(pad + width - button, y + S(8), button, S(34))));
+        return rows;
+    }
+}
+
 public static class GroupDialogLayout
 {
     public static IReadOnlyList<DialogSlot> Measure(float scale, int clientWidth)

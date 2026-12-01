@@ -161,6 +161,18 @@ public static class Arrange
         return true;
     }
 
+    public static bool MoveSubgroupTo(TabzDocument document, string subgroupId, string destGroupId)
+    {
+        var hit = Catalog.FindSubgroup(document, subgroupId);
+        var dest = Catalog.FindGroup(document, destGroupId);
+        if (hit == null || dest == null) return false;
+        if (hit.Value.Group.Id == dest.Value.Group.Id) return false;
+        var moving = hit.Value.Subgroup;
+        hit.Value.Group.Subgroups.RemoveAt(hit.Value.Index);
+        dest.Value.Group.Subgroups.Add(moving);
+        return true;
+    }
+
     public static void SetFolded(Space space, bool folded) =>
         space.Folded = folded && space.Groups.Count > 0;
 }

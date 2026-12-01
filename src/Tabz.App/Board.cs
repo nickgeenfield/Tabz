@@ -1160,6 +1160,7 @@ internal static class Menus
     {
         var menu = CalmMenu.Create(desk.Theme);
         menu.Items.Add(CalmMenu.Item("Open", () => desk.Activate(bookmark)));
+        menu.Items.Add(CalmMenu.Item("Paste bookmark", () => desk.PasteInto(null, null)));
         var copy = bookmark.Kind switch
         {
             BookmarkKind.Email => "Copy address",
@@ -1189,6 +1190,7 @@ internal static class Menus
         var menu = CalmMenu.Create(desk.Theme);
         menu.Items.Add(CalmMenu.Item("Rename", () => desk.RenameGroup(group.Id)));
         menu.Items.Add(CalmMenu.Item("New bookmark", () => desk.AddBookmark(group.Id, null)));
+        menu.Items.Add(CalmMenu.Item("Paste bookmark", () => desk.PasteInto(group.Id, null)));
         menu.Items.Add(CalmMenu.Item("New subgroup", () => desk.AddSubgroup(group.Id)));
         menu.Items.Add(CalmMenu.Item("Copy all links", () => desk.CopyGroup(group.Id)));
         menu.Items.Add(CalmMenu.Item("Move to space", () => desk.OfferMoveGroup(group.Id)));
@@ -1206,6 +1208,8 @@ internal static class Menus
         menu.Items.Add(CalmMenu.Item("Move to its own group", () => desk.PromoteSubgroup(subgroup.Id)));
         menu.Items.Add(CalmMenu.Item("Rename", () => desk.RenameSubgroup(subgroup.Id)));
         menu.Items.Add(CalmMenu.Item("New bookmark", () => desk.AddBookmark(groupId, subgroup.Id)));
+        menu.Items.Add(CalmMenu.Item("Paste bookmark", () => desk.PasteInto(groupId, subgroup.Id)));
+        menu.Items.Add(CalmMenu.Item("Move", () => desk.MoveSubgroup(subgroup.Id)));
         menu.Items.Add(CalmMenu.Item("Open all", () => desk.OpenAllSubgroup(subgroup.Id)));
         menu.Items.Add(CalmMenu.Item(subgroup.Collapsed ? "Expand" : "Collapse", () => desk.ToggleSubgroup(subgroup.Id)));
         var dots = new ToolStripMenuItem("Dot colour");

@@ -616,7 +616,7 @@ internal sealed class GroupEditor : Form
 {
     public (string SpaceId, string Name, string? Subgroup, string Dot)? Answer { get; private set; }
 
-    private GroupEditor(Palette theme, TabzDocument document, string spaceId)
+    private GroupEditor(Palette theme, TabzDocument document, string spaceId, string? existingName = null, string? existingColor = null)
     {
         Text = "Add Group";
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -637,7 +637,8 @@ internal sealed class GroupEditor : Form
         var subLabel = new Label { Text = "Initial subgroup (optional)", ForeColor = theme.Muted, BackColor = theme.Page };
         var subgroup = new TextField(theme, "Optional");
         var dots = new FlowLayoutPanel { BackColor = theme.Page, Height = 28 };
-        var chosen = "blue";
+        var chosen = string.IsNullOrWhiteSpace(existingColor) ? "blue" : existingColor;
+        if (!string.IsNullOrEmpty(existingName)) name.Box.Text = existingName;
         foreach (var color in new[] { "blue", "red", "green", "yellow", "purple", "orange" })
         {
             var swatch = new Swatch(theme, color) { Width = 22, Height = 22 };
@@ -645,7 +646,16 @@ internal sealed class GroupEditor : Form
             swatch.Click += (_, _) => chosen = pick;
             dots.Controls.Add(swatch);
         }
-        var save = new QuietButton { Label = "Create Group", Theme = theme, Primary = true };
+        var editing = !string.IsNullOrEmpty(existingName);
+        if (editing)
+        {
+            Text = "Edit Group";
+            spaceLabel.Visible = false;
+            space.Visible = false;
+            subLabel.Visible = false;
+            subgroup.Visible = false;
+        }
+        var save = new QuietButton { Label = editing ? "Save Group" : "Create Group", Theme = theme, Primary = true };
         save.Click += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(name.Box.Text)) return;
@@ -672,6 +682,14 @@ internal sealed class GroupEditor : Form
             Put(subgroup, "subgroup");
             Put(dots, "dots");
             Put(save, "save");
+            if (editing)
+            {
+                spaceLabel.Visible = false;
+                space.Visible = false;
+                subLabel.Visible = false;
+                subgroup.Visible = false;
+                dots.Visible = true;
+            }
             ClientSize = new Size(width, save.Bottom + (int)Math.Round(20 * scale));
         }
         Shown += (_, _) => Place();
@@ -683,6 +701,12 @@ internal sealed class GroupEditor : Form
                 if ((space.Items[i] as Opt)?.Id == spaceId) index = i;
             space.SelectedIndex = index;
         }
+    }
+
+    public static (string Name, string Color)? Edit(IWin32Window owner, Palette theme, string name, string color)
+    {
+        using var form = new GroupEditor(theme, new TabzDocument { Spaces = new List<Space> { new() { Id = "s", Name = "Space" } } }, "s", name, color);
+        return form.ShowDialog(owner) == DialogResult.OK ? (form.Answer!.Value.Name, form.Answer.Value.Dot) : null;
     }
 
     public static (string SpaceId, string Name, string? Subgroup, string Dot)? Show(IWin32Window owner, Palette theme, TabzDocument document, string spaceId)

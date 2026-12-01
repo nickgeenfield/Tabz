@@ -99,7 +99,14 @@ internal sealed class MainForm : Form, IDesk
     }
 
     public Palette Theme => _theme;
-    public AppearanceSettings Appearance => _library.Document.Appearance;
+    public AppearanceSettings Appearance
+    {
+        get
+        {
+            var space = _library.Document.Spaces.FirstOrDefault(s => s.Id == _library.Document.ActiveSpaceId);
+            return space == null ? _library.Document.Appearance : SpaceLook.Effective(space, _library.Document.Appearance);
+        }
+    }
     public bool Bulk => _bulkMode;
     public WorkMode Mode => _session.Mode;
     public string SearchQuery => _query;
@@ -126,14 +133,62 @@ internal sealed class MainForm : Form, IDesk
 
     public void CopyBookmark(Bookmark bookmark)
     {
+        BookmarkClip.Remember(bookmark);
         var text = LaunchTargets.For(bookmark);
-        if (string.IsNullOrWhiteSpace(text)) return;
+        if (string.IsNullOrWhiteSpace(text)) text = bookmark.Title;
         try
         {
-            WindowsShell.Copy(text);
+            if (!string.IsNullOrWhiteSpace(text)) WindowsShell.Copy(text);
             ShowToast("Copied");
         }
         catch (Exception ex) { Prompts.Tell(this, _theme, ex.Message); }
+    }
+
+    public void PasteInto(string? groupId, string? subgroupId)
+    {
+        var draft = BookmarkClip.PasteDraft();
+        if (draft == null)
+        {
+            try
+            {
+                if (Clipboard.ContainsText())
+                {
+                    var text = Clipboard.GetText().Trim();
+                    if (UrlUtil.TryNormalizeWeb(text, out var url, out _))
+                        draft = new Bookmark { Title = url, Kind = BookmarkKind.Web, Url = url };
+                }
+            }
+            catch { /* clipboard can be busy */ }
+        }
+        if (draft == null)
+        {
+            ShowToast("Copy a bookmark first");
+            return;
+        }
+        Finish(_library.PasteBookmark(groupId ?? FocusedGroup(), subgroupId ?? FocusedSubgroup(), draft));
+    }
+
+    public void MoveSubgroupTo(string subgroupId, string groupId) => Finish(_library.MoveSubgroupTo(subgroupId, groupId));
+
+    public void MoveSubgroup(string subgroupId)
+    {
+        var choice = BulkMoveForm.Pick(this, _theme, _library.Document, false, true);
+        if (choice?.GroupId == null && string.IsNullOrWhiteSpace(choice?.NewGroupName)) return;
+        var groupId = ResolveDestination(choice!.Value);
+        if (groupId == null) return;
+        Finish(_library.MoveSubgroupTo(subgroupId, groupId));
+    }
+
+    private string? ResolveDestination(BulkChoice choice)
+    {
+        if (!string.IsNullOrWhiteSpace(choice.NewGroupName))
+        {
+            var spaceId = choice.SpaceId ?? ActiveId();
+            var added = _library.AddGroup(spaceId, choice.NewGroupName, null, null, "blue");
+            if (!added.Ok) { Finish(added); return null; }
+            return _library.Document.Spaces.FirstOrDefault(s => s.Id == spaceId)?.Groups.LastOrDefault()?.Id;
+        }
+        return choice.GroupId;
     }
 
     public void EditBookmark(Bookmark bookmark) => EditExisting(bookmark);
@@ -161,7 +216,14 @@ internal sealed class MainForm : Form, IDesk
         if (hit != null) _library.SetSubgroupCollapsed(id, !hit.Value.Subgroup.Collapsed);
     }
 
-    public void RenameGroup(string id) => Rename("Rename group", "Group name", name => _library.RenameGroup(id, name), GroupName(id));
+    public void RenameGroup(string id)
+    {
+        var hit = Catalog.FindGroup(_library.Document, id);
+        if (hit == null) return;
+        var answer = GroupEditor.Edit(this, _theme, hit.Value.Group.Name, hit.Value.Group.Color);
+        if (answer == null) return;
+        Finish(_library.UpdateGroup(id, answer.Value.Name, answer.Value.Color));
+    }
     public void RenameSubgroup(string id) => Rename("Rename subgroup", "Subgroup name", name => _library.RenameSubgroup(id, name), SubgroupName(id));
     public void DeleteGroup(string id) => Finish(_library.DeleteGroup(id));
     public void DeleteSubgroup(string id) => Finish(_library.DeleteSubgroup(id));
@@ -271,15 +333,10 @@ internal sealed class MainForm : Form, IDesk
     public void MoveBookmark(string bookmarkId)
     {
         var choice = BulkMoveForm.Pick(this, _theme, _library.Document, false, true);
-        if (choice?.GroupId == null) return;
-        var subgroupId = choice.Value.SubgroupId;
-        if (!string.IsNullOrWhiteSpace(choice.Value.NewSubgroupName))
-        {
-            var added = _library.AddSubgroup(choice.Value.GroupId, choice.Value.NewSubgroupName, "blue");
-            if (!added.Ok) { Finish(added); return; }
-            subgroupId = Catalog.FindGroup(_library.Document, choice.Value.GroupId)?.Group.Subgroups.LastOrDefault()?.Id;
-        }
-        Finish(_library.MoveBookmarkTo(bookmarkId, choice.Value.GroupId, subgroupId, int.MaxValue));
+        if (choice == null) return;
+        var groupId = ResolveDestination(choice.Value);
+        if (groupId == null) return;
+        Finish(_library.MoveBookmarkTo(bookmarkId, groupId, choice.Value.SubgroupId, int.MaxValue));
     }
 
     public void PromoteSubgroup(string subgroupId) => Finish(_library.PromoteSubgroup(subgroupId));
@@ -345,6 +402,7 @@ internal sealed class MainForm : Form, IDesk
         if (keyData == (Keys.Control | Keys.Z)) { Finish(_library.Undo()); return true; }
         if (keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.Shift | Keys.Z)) { Finish(_library.Redo()); return true; }
         if (keyData == (Keys.Control | Keys.N)) { CreateBookmark(FocusedGroup(), FocusedSubgroup()); return true; }
+        if (keyData == (Keys.Control | Keys.V)) { PasteInto(FocusedGroup(), FocusedSubgroup()); return true; }
         if (keyData == (Keys.Control | Keys.Shift | Keys.N)) { AddGroup(); return true; }
         if (keyData == (Keys.Control | Keys.Oemcomma)) { OpenSettings(); return true; }
         if (keyData == Keys.Escape && (_query.Length > 0 || _top.SearchHasFocus)) { DismissSearch(); return true; }
@@ -392,7 +450,7 @@ internal sealed class MainForm : Form, IDesk
         if (!_keepMode)
             _session.CompleteAction();
         SyncMode();
-        var key = AppearanceKey(_library.Document.Appearance);
+        var key = AppearanceKey(Appearance) + "|" + _library.Document.ActiveSpaceId;
         if (key != _appearanceKey)
         {
             _appearanceKey = key;
@@ -457,19 +515,9 @@ internal sealed class MainForm : Form, IDesk
             if (choice == null) return;
             if (choice.Value.MoveGroups && choice.Value.SpaceId != null)
                 Finish(_library.BulkMoveGroups(_selectedGroups, choice.Value.SpaceId));
-            var subgroupId = choice.Value.SubgroupId;
-            if (!string.IsNullOrWhiteSpace(choice.Value.NewSubgroupName) && choice.Value.GroupId != null)
-            {
-                var added = _library.AddSubgroup(choice.Value.GroupId, choice.Value.NewSubgroupName, "blue");
-                if (!added.Ok)
-                {
-                    Finish(added);
-                    return;
-                }
-                subgroupId = Catalog.FindGroup(_library.Document, choice.Value.GroupId)?.Group.Subgroups.LastOrDefault()?.Id;
-            }
-            if (choice.Value.MoveBookmarks && choice.Value.GroupId != null)
-                Finish(_library.BulkMoveBookmarks(_selectedBookmarks, choice.Value.MoveGroups ? Array.Empty<string>() : _selectedGroups, choice.Value.GroupId, subgroupId));
+            var groupId = ResolveDestination(choice.Value);
+            if (choice.Value.MoveBookmarks && groupId != null)
+                Finish(_library.BulkMoveBookmarks(_selectedBookmarks, choice.Value.MoveGroups ? Array.Empty<string>() : _selectedGroups, groupId, choice.Value.SubgroupId));
         };
         _remove.Click += (_, _) =>
         {
@@ -684,7 +732,7 @@ internal sealed class MainForm : Form, IDesk
     {
         var answer = GroupEditor.Show(this, _theme, _library.Document, ActiveId());
         if (answer == null) return;
-        Finish(_library.AddGroup(answer.Value.SpaceId, answer.Value.Name, answer.Value.Subgroup, answer.Value.Dot));
+        Finish(_library.AddGroup(answer.Value.SpaceId, answer.Value.Name, answer.Value.Subgroup, answer.Value.Dot, answer.Value.Dot));
     }
 
     private void Rename(string title, string label, Func<string, OpResult> apply, string current)
@@ -921,6 +969,11 @@ internal sealed class MainForm : Form, IDesk
         var next = _library.Document.Appearance.Copy();
         edit(next);
         _library.SetAppearance(next);
+        var plain = string.IsNullOrEmpty(next.BackgroundImagePath)
+            && string.IsNullOrEmpty(next.BackgroundPreset)
+            && string.IsNullOrEmpty(next.GradientPreset)
+            && next.Background == BackgroundStyle.Solid;
+        _library.ApplySpaceBackground(ActiveId(), next, plain);
     }
 }
 

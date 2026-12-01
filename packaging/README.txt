@@ -1,4 +1,4 @@
-Tabz 1.0.5 (Build 5)
+Tabz 1.0.6 (Build 6)
 Portable bookmark launchpad for 64-bit Windows. No installer.
 
 Unzip this folder anywhere and run Tabz.exe.

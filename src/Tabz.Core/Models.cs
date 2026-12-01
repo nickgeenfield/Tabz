@@ -115,6 +115,7 @@ public sealed class Group
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
+    public string Color { get; set; } = "";
     public bool Collapsed { get; set; }
     public List<Bookmark> Bookmarks { get; set; } = new();
     public List<Subgroup> Subgroups { get; set; } = new();
@@ -126,6 +127,12 @@ public sealed class Space
     public string Name { get; set; } = "";
     public bool IsMain { get; set; }
     public bool Folded { get; set; }
+    public bool? OwnBackground { get; set; }
+    public BackgroundStyle Background { get; set; } = BackgroundStyle.Solid;
+    public string? BackgroundPreset { get; set; }
+    public string? GradientPreset { get; set; }
+    public string? BackgroundImagePath { get; set; }
+    public ImageFit ImageFit { get; set; } = ImageFit.Cover;
     public List<Group> Groups { get; set; } = new();
 }
 

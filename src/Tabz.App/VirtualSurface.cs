@@ -59,7 +59,10 @@ internal sealed class VirtualSurface : Control
         var view = Viewport();
         if (_page.Glyphs.Count == 1 && _page.Glyphs[0].Part is "empty" or "nomatch")
         {
-            PaintEmpty(g, theme, _page.Glyphs[0].Part == "nomatch");
+            var slot = _page.Glyphs[0];
+            slot.W = Math.Max(1, ClientSize.Width - _bar.Width);
+            slot.H = Math.Max(slot.H, ClientSize.Height);
+            PaintEmpty(g, theme, slot.Part == "nomatch");
             return;
         }
         var mix = _mode.Desk.Appearance.Animations && !_mode.Desk.Appearance.ReducedMotion ? Motion.EaseOut(_hoverMix) : 1f;
@@ -88,13 +91,15 @@ internal sealed class VirtualSurface : Control
             else { _hoverMix = key == null ? 0f : 1f; Invalidate(); }
         }
         if (_down is Point start && e.Button == MouseButtons.Left && !_dragged && _press != null
+            && _press.Part is "link" or "group" or "sub"
             && DragMetrics.Passed(e.X - start.X, e.Y - start.Y))
-        {
             _dragged = true;
-            var part = _press.Part;
-            if (part == "link") Payload.Start(this, "bookmark", _press.Id);
-            else if (part == "group") Payload.Start(this, "group", _mode?.SpaceId ?? "", _press.Id);
-            else if (part == "sub") Payload.Start(this, "subgroup", _press.GroupId, _press.Id);
+        if (_dragged)
+        {
+            var site = VirtualBoard.ResolveDrop(_page.Glyphs, e.X, e.Y + _scroll);
+            _dropGroup = site.GroupId;
+            _dropY = e.Y + _scroll;
+            Invalidate();
         }
         Cursor = _mode?.Desk.Mode == WorkMode.Reorder ? Cursors.SizeAll : Cursors.Hand;
         base.OnMouseMove(e);
@@ -120,9 +125,11 @@ internal sealed class VirtualSurface : Control
             OpenMenu(glyph, e.Location);
             return;
         }
-        if (e.Button == MouseButtons.Left && !_dragged)
+        if (e.Button == MouseButtons.Left && _dragged && glyph != null)
+            CommitDrag(glyph, e.Location);
+        else if (e.Button == MouseButtons.Left && !_dragged)
         {
-            if (glyph == null) _mode.Desk.DismissSearch();
+            if (glyph == null) TryEmpty(e.Location);
             else Activate(glyph, e.Location);
         }
         _dragged = false;
@@ -214,12 +221,17 @@ internal sealed class VirtualSurface : Control
         _bar.Maximum = max + _bar.LargeChange - 1;
         if (_scroll > max) _scroll = max;
         _bar.Value = Math.Clamp(_scroll, _bar.Minimum, Math.Max(_bar.Minimum, _bar.Maximum - _bar.LargeChange + 1));
+        if (_page.Glyphs.Count == 1 && _page.Glyphs[0].Part is "empty" or "nomatch")
+        {
+            _page.Glyphs[0].W = Math.Max(1, ClientSize.Width - _bar.Width);
+            _page.Glyphs[0].H = Math.Max(280, ClientSize.Height);
+        }
         Invalidate();
     }
 
     private static VGroup Map(Group group, bool folded)
     {
-        var copy = new VGroup { Id = group.Id, Name = group.Name, Collapsed = folded || group.Collapsed };
+        var copy = new VGroup { Id = group.Id, Name = group.Name, Color = group.Color, Collapsed = folded || group.Collapsed };
         foreach (var bookmark in group.Bookmarks) copy.Links.Add(MapLink(bookmark));
         foreach (var sub in group.Subgroups)
         {
@@ -319,7 +331,13 @@ internal sealed class VirtualSurface : Control
                 using var dot = new SolidBrush(theme.Dot(glyph.Detail));
                 g.FillEllipse(dot, rect.X + 8, rect.Y + (rect.Height - 8) / 2, 8, 8);
             }
-            var textX = glyph.Part == "sub" ? rect.X + 22 : rect.X + 22;
+            var textX = rect.X + 22;
+            if (glyph.Part == "group" && !string.IsNullOrEmpty(glyph.Detail))
+            {
+                using var dot = new SolidBrush(theme.Dot(glyph.Detail));
+                g.FillEllipse(dot, rect.X + 4, rect.Y + (rect.Height - 8) / 2, 8, 8);
+                textX = rect.X + 18;
+            }
             if (glyph.Part == "group")
             {
                 var art = ToolbarArt.Get(collapsed ? "expand_all" : "collapse_all", theme.Dark);
@@ -370,14 +388,7 @@ internal sealed class VirtualSurface : Control
         var desk = _mode!.Desk;
         if (glyph.Part == "empty" || glyph.Part == "nomatch")
         {
-            var slots = EmptySpaceLayout.Measure(Math.Max(1f, DeviceDpi / 96f), ClientSize.Width, ClientSize.Height);
-            var add = slots.FirstOrDefault(s => s.Name == "add");
-            var import = slots.FirstOrDefault(s => s.Name == "import");
-            if (add.Name == "add" && new Rectangle(add.Bounds.X, add.Bounds.Y, add.Bounds.Width, add.Bounds.Height).Contains(point))
-                desk.NewGroup();
-            else if (import.Name == "import" && FindForm() is MainForm form && new Rectangle(import.Bounds.X, import.Bounds.Y, import.Bounds.Width, import.Bounds.Height).Contains(point))
-                form.ImportBookmarks();
-            else desk.DismissSearch();
+            TryEmpty(point);
             return;
         }
         if (glyph.Part == "fresh") { desk.NewGroup(); return; }
@@ -404,10 +415,41 @@ internal sealed class VirtualSurface : Control
         else desk.Activate(bookmark);
     }
 
+    private void TryEmpty(Point point)
+    {
+        var desk = _mode!.Desk;
+        var searching = _page.Glyphs.Count == 1 && _page.Glyphs[0].Part == "nomatch";
+        var action = EmptyActions.Hit(Math.Max(1f, DeviceDpi / 96f), Math.Max(1, ClientSize.Width - _bar.Width), Math.Max(1, ClientSize.Height), point.X, point.Y, searching);
+        if (action == "add") desk.NewGroup();
+        else if (action == "import" && FindForm() is MainForm form) form.ImportBookmarks();
+        else desk.DismissSearch();
+    }
+
+    private void CommitDrag(VGlyph source, Point point)
+    {
+        var desk = _mode!.Desk;
+        var site = VirtualBoard.ResolveDrop(_page.Glyphs, point.X, point.Y + _scroll);
+        if (source.Part == "link" && !string.IsNullOrEmpty(site.GroupId))
+            desk.DropBookmark(source.Id, site.GroupId, site.SubgroupId, site.BookmarkIndex);
+        else if (source.Part == "group")
+            desk.DropGroup(source.Id, site.GroupIndex);
+        else if (source.Part == "sub" && !string.IsNullOrEmpty(site.GroupId))
+            desk.MoveSubgroupTo(source.Id, site.GroupId);
+        _dropY = -1;
+    }
+
     private void OpenMenu(VGlyph? glyph, Point point)
     {
         var desk = _mode!.Desk;
-        if (glyph == null) { BackgroundActions.ShowMenu(this, point, desk); return; }
+        if (glyph == null || glyph.Part is "empty" or "nomatch")
+        {
+            var menu = CalmMenu.Create(desk.Theme);
+            menu.Items.Add(CalmMenu.Item("New group", () => desk.NewGroup()));
+            menu.Items.Add(CalmMenu.Item("Paste bookmark", () => desk.PasteInto(null, null)));
+            menu.Items.Add(CalmMenu.Item("Import bookmarks", () => { if (FindForm() is MainForm form) form.ImportBookmarks(); }));
+            menu.Show(this, point);
+            return;
+        }
         if (glyph.Part == "link")
         {
             var bookmark = FindBookmark(glyph.Id);
@@ -449,6 +491,7 @@ internal sealed class SideSurface : Control
     private readonly VScrollBar _bar = new() { Dock = DockStyle.Right };
     private IReadOnlyList<SideNav.Row> _rows = Array.Empty<SideNav.Row>();
     private int _scroll;
+    private Palette? _theme;
     public event Action<string>? SpaceChosen;
     public event Action<string?>? GroupChosen;
     public event Action? AddGroup;
@@ -463,9 +506,10 @@ internal sealed class SideSurface : Control
 
     public void Load(TabzDocument document, string spaceId, string? groupId, Palette theme)
     {
+        _theme = theme;
         BackColor = theme.Page;
         var space = document.Spaces.FirstOrDefault(s => s.Id == spaceId);
-        var groups = space?.Groups.Select(g => (g.Id, g.Name)).ToList() ?? new List<(string, string)>();
+        var groups = space?.Groups.Select(g => (g.Id, g.Name, g.Color)).ToList() ?? new List<(string, string, string)>();
         _rows = SideNav.Compose(document.Spaces.Select(s => (s.Id, s.Name)).ToList(), spaceId, groups, groupId);
         var max = ScrollMath.Max(SideNav.Height(_rows), Math.Max(1, ClientSize.Height));
         _bar.Visible = max > 0;
@@ -503,7 +547,14 @@ internal sealed class SideSurface : Control
             }
             var face = row.Part == "label" ? label : font;
             var color = row.Part == "label" ? Color.FromArgb(140, 140, 146) : Color.FromArgb(31, 35, 40);
-            TextRenderer.DrawText(g, row.Text, face, rect, color, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            var textRect = rect;
+            if (!string.IsNullOrEmpty(row.Color))
+            {
+                using var dot = new SolidBrush(_theme?.Dot(row.Color) ?? Color.FromArgb(59, 130, 246));
+                g.FillEllipse(dot, rect.X + 4, rect.Y + (rect.Height - 8) / 2, 8, 8);
+                textRect = new Rectangle(rect.X + 16, rect.Y, rect.Width - 16, rect.Height);
+            }
+            TextRenderer.DrawText(g, row.Text, face, textRect, color, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
 

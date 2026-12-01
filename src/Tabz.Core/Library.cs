@@ -61,7 +61,7 @@ public sealed class Library
         if (name.Length == 0) return OpResult.Fail("Give the space a name.");
         Change("Added " + name, () =>
         {
-            var space = new Space { Id = Ids.New(), Name = name };
+            var space = new Space { Id = Ids.New(), Name = name, OwnBackground = false };
             Document.Spaces.Add(space);
             Document.ActiveSpaceId = space.Id;
         });
@@ -116,25 +116,42 @@ public sealed class Library
         return OpResult.Done();
     }
 
-    public OpResult AddGroup(string spaceId, string name, string? subgroupName = null, string? dotColor = null)
+    public OpResult AddGroup(string spaceId, string name, string? subgroupName = null, string? dotColor = null, string? groupColor = null)
     {
         name = CleanName(name);
         if (name.Length == 0) return OpResult.Fail("Give the group a name.");
         if (Catalog.FindSpace(Document, spaceId) == null) return OpResult.Fail("Choose a space first.");
         var sub = CleanName(subgroupName ?? "");
+        var color = string.IsNullOrWhiteSpace(groupColor) ? "" : PaletteColors.NormalizeDot(groupColor);
         Change("Added " + name, () =>
         {
-            var group = new Group { Id = Ids.New(), Name = name };
+            var group = new Group { Id = Ids.New(), Name = name, Color = color };
             if (sub.Length > 0)
             {
                 group.Subgroups.Add(new Subgroup
                 {
                     Id = Ids.New(),
                     Name = sub,
-                    DotColor = PaletteColors.NormalizeDot(dotColor)
+                    DotColor = PaletteColors.NormalizeDot(string.IsNullOrWhiteSpace(dotColor) ? color : dotColor)
                 });
             }
             Catalog.FindSpace(Document, spaceId)!.Groups.Add(group);
+        });
+        return OpResult.Done();
+    }
+
+    public OpResult UpdateGroup(string id, string name, string? color)
+    {
+        name = CleanName(name);
+        if (name.Length == 0) return OpResult.Fail("Give the group a name.");
+        if (Catalog.FindGroup(Document, id) == null) return OpResult.Fail("That group is no longer there.");
+        var dot = string.IsNullOrWhiteSpace(color) ? "" : PaletteColors.NormalizeDot(color);
+        Change("Updated group", () =>
+        {
+            var current = Catalog.FindGroup(Document, id);
+            if (current == null) return;
+            current.Value.Group.Name = name;
+            current.Value.Group.Color = dot;
         });
         return OpResult.Done();
     }
@@ -405,6 +422,48 @@ public sealed class Library
         return OpResult.Done();
     }
 
+    public OpResult MoveSubgroupTo(string subgroupId, string destGroupId)
+    {
+        if (Catalog.FindSubgroup(Document, subgroupId) == null) return OpResult.Fail("That subgroup is no longer there.");
+        if (Catalog.FindGroup(Document, destGroupId) == null) return OpResult.Fail("Choose a group.");
+        Change("Moved subgroup", () => Arrange.MoveSubgroupTo(Document, subgroupId, destGroupId));
+        return OpResult.Done();
+    }
+
+    public OpResult PasteBookmark(string? groupId, string? subgroupId, Bookmark? draft)
+    {
+        if (draft == null) return OpResult.Fail("Copy a bookmark first.");
+        draft = draft.Copy();
+        draft.Id = Ids.New();
+        if (string.IsNullOrEmpty(groupId))
+        {
+            var spaceId = Document.ActiveSpaceId;
+            var space = Catalog.FindSpace(Document, spaceId) ?? Document.Spaces.FirstOrDefault(s => s.IsMain);
+            if (space == null) return OpResult.Fail("Choose a space first.");
+            if (space.Groups.Count == 0)
+            {
+                var created = AddGroup(space.Id, "Pasted");
+                if (!created.Ok) return created;
+                groupId = space.Groups.LastOrDefault()?.Id;
+            }
+            else groupId = space.Groups[0].Id;
+        }
+        return AddBookmark(draft, groupId, subgroupId);
+    }
+
+    public void ApplySpaceBackground(string spaceId, AppearanceSettings source, bool plain)
+    {
+        var space = Catalog.FindSpace(Document, spaceId);
+        if (space == null) return;
+        space.OwnBackground = !plain;
+        space.Background = plain ? BackgroundStyle.Solid : source.Background;
+        space.BackgroundPreset = plain ? null : source.BackgroundPreset;
+        space.GradientPreset = plain ? null : source.GradientPreset;
+        space.BackgroundImagePath = plain ? null : source.BackgroundImagePath;
+        space.ImageFit = source.ImageFit;
+        Touch();
+    }
+
     public OpResult MoveBookmarkTo(string bookmarkId, string groupId, string? subgroupId, int dropIndex)
     {
         if (Catalog.FindBookmark(Document, bookmarkId) == null) return OpResult.Fail("That bookmark is no longer there.");
@@ -580,8 +639,11 @@ public sealed class Library
         var import = NetscapeBookmarks.Parse(html);
         if (!import.Spaces.Any(s => s.Groups.Count > 0))
             return OpResult.Fail("No bookmarks were found in that file.");
-        var changed = Change("Imported bookmarks", () => NetscapeBookmarks.Apply(Document, import, targetSpaceId));
-        if (!changed) return OpResult.Fail("Those bookmarks are already in Tabz.");
+        var added = 0;
+        var changed = Change("Imported bookmarks", () => added = NetscapeBookmarks.Apply(Document, import, targetSpaceId));
+        if (!changed || added == 0) return OpResult.Fail("Those bookmarks are already in Tabz.");
+        var groups = import.Spaces.Sum(space => space.Groups.Count);
+        LastActionLabel = "Imported " + added + " bookmarks into " + groups + " groups";
         return OpResult.Done();
     }
 

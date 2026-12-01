@@ -259,7 +259,7 @@ internal sealed class TemplateForm : Form
     }
 }
 
-internal readonly record struct BulkChoice(bool MoveGroups, string? SpaceId, bool MoveBookmarks, string? GroupId, string? SubgroupId, string? NewSubgroupName = null);
+internal readonly record struct BulkChoice(bool MoveGroups, string? SpaceId, bool MoveBookmarks, string? GroupId, string? SubgroupId, string? NewSubgroupName = null, string? NewGroupName = null);
 
 internal sealed class BulkMoveForm : Form
 {
@@ -267,65 +267,97 @@ internal sealed class BulkMoveForm : Form
 
     private BulkMoveForm(Palette theme, TabzDocument document, bool anyGroups, bool anyBookmarks)
     {
-        Text = "Move selection";
+        Text = "Move";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
         MaximizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(460, 280);
+        AutoScaleMode = AutoScaleMode.None;
         BackColor = theme.Page;
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
         AppIcons.Apply(this);
-        var groups = new CheckBox { Text = "Move selected groups to a space", AutoSize = true, Location = new Point(20, 18), Checked = anyGroups && !anyBookmarks, Visible = anyGroups, ForeColor = theme.Ink, BackColor = theme.Page };
-        var spaces = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(20, 46), Width = 410, Visible = anyGroups };
+        var spaceLabel = new Label { Text = "Space", ForeColor = theme.Muted, BackColor = theme.Page };
+        var spaces = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
         foreach (var space in document.Spaces) spaces.Items.Add(new Opt(space.Id, space.Name));
-        if (spaces.Items.Count > 0) spaces.SelectedIndex = 0;
-        var marks = new CheckBox { Text = "Move bookmarks into a group", AutoSize = true, Location = new Point(20, 90), Checked = anyBookmarks, ForeColor = theme.Ink, BackColor = theme.Page };
-        var dest = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(20, 118), Width = 410 };
-        var subs = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(20, 154), Width = 250 };
-        var fresh = new TextField(theme, "New subgroup") { Location = new Point(278, 150), Width = 152 };
-        foreach (var space in document.Spaces)
+        var groupLabel = new Label { Text = "Group", ForeColor = theme.Muted, BackColor = theme.Page };
+        var dest = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+        var name = new TextField(theme, "New group name");
+        var subLabel = new Label { Text = "Subgroup", ForeColor = theme.Muted, BackColor = theme.Page };
+        var subs = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+        void FillGroups()
         {
-            foreach (var group in space.Groups)
-                dest.Items.Add(new Opt(group.Id, space.Name + "  ·  " + group.Name));
+            var spaceId = (spaces.SelectedItem as Opt)?.Id;
+            dest.Items.Clear();
+            dest.Items.Add(new Opt("", "New group"));
+            var space = document.Spaces.FirstOrDefault(s => s.Id == spaceId);
+            if (space != null)
+                foreach (var group in space.Groups)
+                    dest.Items.Add(new Opt(group.Id, group.Name));
+            dest.SelectedIndex = dest.Items.Count > 1 ? 1 : 0;
         }
+        spaces.SelectedIndexChanged += (_, _) => FillGroups();
         dest.SelectedIndexChanged += (_, _) =>
         {
+            name.Visible = (dest.SelectedItem as Opt)?.Id == "";
             subs.Items.Clear();
             subs.Items.Add(new Opt("", "(No subgroup)"));
             var id = (dest.SelectedItem as Opt)?.Id;
             var group = document.Spaces.SelectMany(s => s.Groups).FirstOrDefault(g => g.Id == id);
             if (group != null)
-            {
                 foreach (var subgroup in group.Subgroups)
                     subs.Items.Add(new Opt(subgroup.Id, subgroup.Name));
-            }
             subs.SelectedIndex = 0;
         };
-        if (dest.Items.Count > 0) dest.SelectedIndex = 0;
-        else subs.Items.Add(new Opt("", "(No subgroup)"));
-        var cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel, Width = 96, Height = 34, Location = new Point(246, 220) };
-        var move = new QuietButton { Label = "Move", Primary = true, Theme = theme, Width = 96, Height = 34, Location = new Point(350, 220) };
+        if (spaces.Items.Count > 0) spaces.SelectedIndex = 0;
+        var cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel };
+        var move = new QuietButton { Label = "Move", Primary = true, Theme = theme };
         move.Click += (_, _) =>
         {
-            if (!groups.Checked && !marks.Checked)
+            var groupId = (dest.SelectedItem as Opt)?.Id;
+            Choice = new BulkChoice(
+                anyGroups,
+                (spaces.SelectedItem as Opt)?.Id,
+                anyBookmarks || !anyGroups,
+                string.IsNullOrEmpty(groupId) ? null : groupId,
+                string.IsNullOrEmpty((subs.SelectedItem as Opt)?.Id) ? null : (subs.SelectedItem as Opt)?.Id,
+                null,
+                string.IsNullOrEmpty(groupId) ? name.Box.Text.Trim() : null);
+            if (string.IsNullOrEmpty(groupId) && string.IsNullOrWhiteSpace(name.Box.Text))
             {
-                Prompts.Tell(this, theme, "Choose what to move.");
+                Prompts.Tell(this, theme, "Name the new group.");
                 return;
             }
-            Choice = new BulkChoice(
-                groups.Checked && groups.Visible,
-                (spaces.SelectedItem as Opt)?.Id,
-                marks.Checked,
-                (dest.SelectedItem as Opt)?.Id,
-                string.IsNullOrEmpty((subs.SelectedItem as Opt)?.Id) ? null : (subs.SelectedItem as Opt)?.Id,
-                string.IsNullOrWhiteSpace(fresh.Box.Text) ? null : fresh.Box.Text.Trim());
             DialogResult = DialogResult.OK;
         };
-        Controls.AddRange(new Control[] { groups, spaces, marks, dest, subs, fresh, cancel, move });
+        Controls.AddRange(new Control[] { spaceLabel, spaces, groupLabel, dest, name, subLabel, subs, cancel, move });
         AcceptButton = move;
         CancelButton = cancel;
+        void Place()
+        {
+            var scale = Math.Max(1f, DeviceDpi / 96f);
+            var width = (int)Math.Round(440 * scale);
+            var slots = MoveDialogLayout.Measure(scale, width, name.Visible);
+            void Put(Control control, string key)
+            {
+                var slot = slots.FirstOrDefault(item => item.Name == key);
+                if (slot.Name != key) { control.Visible = false; return; }
+                control.Visible = true;
+                control.Bounds = new Rectangle(slot.Bounds.X, slot.Bounds.Y, slot.Bounds.Width, slot.Bounds.Height);
+            }
+            Put(spaceLabel, "spaceLabel");
+            Put(spaces, "space");
+            Put(groupLabel, "groupLabel");
+            Put(dest, "group");
+            Put(name, "newGroup");
+            Put(subLabel, "subLabel");
+            Put(subs, "subgroup");
+            Put(cancel, "cancel");
+            Put(move, "move");
+            ClientSize = new Size(width, move.Bottom + (int)Math.Round(16 * scale));
+        }
+        dest.SelectedIndexChanged += (_, _) => Place();
+        Place();
     }
 
     public static BulkChoice? Pick(IWin32Window owner, Palette theme, TabzDocument document, bool anyGroups, bool anyBookmarks)

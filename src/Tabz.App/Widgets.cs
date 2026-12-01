@@ -50,6 +50,9 @@ internal interface IDesk
     void MoveBookmark(string bookmarkId);
     void OfferMoveGroup(string groupId);
     void PromoteSubgroup(string subgroupId);
+    void MoveSubgroupTo(string subgroupId, string groupId);
+    void MoveSubgroup(string subgroupId);
+    void PasteInto(string? groupId, string? subgroupId);
 }
 
 internal readonly record struct Payload(string Kind, string A, string B)

@@ -1,5 +1,66 @@
 namespace Tabz;
 
+public static class SpaceLook
+{
+    public static AppearanceSettings Effective(Space space, AppearanceSettings global)
+    {
+        if (space.OwnBackground == null) return global;
+        var look = global.Copy();
+        if (space.OwnBackground == false)
+        {
+            look.Background = BackgroundStyle.Solid;
+            look.BackgroundPreset = null;
+            look.GradientPreset = null;
+            look.BackgroundImagePath = null;
+            return look;
+        }
+        look.Background = space.Background;
+        look.BackgroundPreset = space.BackgroundPreset;
+        look.GradientPreset = space.GradientPreset;
+        look.BackgroundImagePath = space.BackgroundImagePath;
+        look.ImageFit = space.ImageFit;
+        return look;
+    }
+}
+
+public static class EmptyActions
+{
+    public static string? Hit(float scale, int width, int height, int x, int y, bool searching)
+    {
+        foreach (var slot in EmptySpaceLayout.Measure(scale, Math.Max(1, width), Math.Max(1, height)))
+        {
+            if (searching && slot.Name is "add" or "import") continue;
+            var box = slot.Bounds;
+            if (x < box.Left || x >= box.Right || y < box.Top || y >= box.Bottom) continue;
+            if (slot.Name is "add" or "import") return slot.Name;
+        }
+        return null;
+    }
+}
+
+public readonly record struct DropSite(string? GroupId, string? SubgroupId, int BookmarkIndex, int GroupIndex);
+
+public static class BookmarkClip
+{
+    public static Bookmark? Current { get; private set; }
+
+    public static void Remember(Bookmark source)
+    {
+        Current = source.Copy();
+        Current.Id = "";
+    }
+
+    public static Bookmark? PasteDraft()
+    {
+        if (Current == null) return null;
+        var copy = Current.Copy();
+        copy.Id = Ids.New();
+        return copy;
+    }
+
+    public static bool HasBookmark => Current != null;
+}
+
 public static class ToolbarIconSet
 {
     public static readonly string[] Names =
@@ -44,6 +105,7 @@ public sealed class VGroup
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
+    public string Color { get; set; } = "";
     public bool Collapsed { get; set; }
     public List<VLink> Links { get; set; } = new();
     public List<VSub> Subs { get; set; } = new();
@@ -173,6 +235,47 @@ public static class VirtualBoard
         return null;
     }
 
+    public static DropSite ResolveDrop(IReadOnlyList<VGlyph> glyphs, int x, int y)
+    {
+        var headers = glyphs.Where(g => g.Part == "group").ToList();
+        var hit = Hit(glyphs, x, y);
+        var column = hit;
+        if (column == null)
+        {
+            column = headers.Where(g => x >= g.X && x < g.X + g.W)
+                .OrderBy(g => Math.Abs(g.Y - y))
+                .FirstOrDefault();
+        }
+        if (column == null && headers.Count > 0)
+            column = headers.OrderBy(g => Math.Abs(g.X + g.W / 2 - x)).First();
+
+        var groupId = column == null ? null : column.Part == "group" ? column.Id : column.GroupId;
+        string? subgroup = null;
+        var bookmarkIndex = int.MaxValue;
+        if (hit?.Part == "link")
+        {
+            subgroup = hit.SubgroupId;
+            bookmarkIndex = y > hit.Y + hit.H / 2 ? hit.Index + 1 : hit.Index;
+        }
+        else if (hit?.Part == "sub")
+        {
+            subgroup = hit.Id;
+            bookmarkIndex = int.MaxValue;
+        }
+
+        var groupIndex = headers.Count;
+        if (!string.IsNullOrEmpty(groupId))
+        {
+            var at = headers.FindIndex(g => g.Id == groupId);
+            if (at >= 0)
+            {
+                var header = headers[at];
+                groupIndex = x > header.X + header.W / 2 ? at + 1 : at;
+            }
+        }
+        return new DropSite(groupId, subgroup, bookmarkIndex, groupIndex);
+    }
+
     private static List<VGroup> Filter(IReadOnlyList<VGroup> groups, string? query)
     {
         var q = (query ?? "").Trim();
@@ -207,7 +310,7 @@ public static class VirtualBoard
     {
         var list = new List<VGlyph>
         {
-            new() { Part = "group", Id = group.Id, GroupId = group.Id, Text = group.Name, H = 34, W = width }
+            new() { Part = "group", Id = group.Id, GroupId = group.Id, Text = group.Name, Detail = group.Color, H = 34, W = width }
         };
         if (!open && group.Collapsed)
             return list;
@@ -262,9 +365,10 @@ public static class SideNav
         public int Y { get; set; }
         public int H { get; set; } = 34;
         public bool Active { get; set; }
+        public string Color { get; set; } = "";
     }
 
-    public static IReadOnlyList<Row> Compose(IReadOnlyList<(string Id, string Name)> spaces, string activeSpace, IReadOnlyList<(string Id, string Name)> groups, string? selectedGroup)
+    public static IReadOnlyList<Row> Compose(IReadOnlyList<(string Id, string Name)> spaces, string activeSpace, IReadOnlyList<(string Id, string Name, string Color)> groups, string? selectedGroup)
     {
         var rows = new List<Row>();
         var y = 16;
@@ -282,7 +386,7 @@ public static class SideNav
         y += 36;
         foreach (var group in groups)
         {
-            rows.Add(new Row { Part = "group", Id = group.Id, Text = group.Name, Y = y, Active = group.Id == selectedGroup });
+            rows.Add(new Row { Part = "group", Id = group.Id, Text = group.Name, Y = y, Active = group.Id == selectedGroup, Color = group.Color });
             y += 36;
         }
         rows.Add(new Row { Part = "add", Text = "New group", Y = y + 6 });

@@ -85,8 +85,9 @@ internal sealed class SettingsForm : Form
                     backgroundDetail.SelectedIndex = Math.Max(0, Backdrops.Gradients.ToList().FindIndex(g => g.Id == appearance.GradientPreset));
                     break;
                 case 3:
-                    backgroundDetail.Items.Add(string.IsNullOrEmpty(imagePath) ? "No image yet" : Path.GetFileName(imagePath));
-                    backgroundDetail.SelectedIndex = 0;
+                    backgroundDetail.Items.Add("None");
+                    backgroundDetail.Items.Add(string.IsNullOrEmpty(imagePath) ? "Choose an image" : Path.GetFileName(imagePath));
+                    backgroundDetail.SelectedIndex = string.IsNullOrEmpty(imagePath) ? 0 : 1;
                     break;
                 default:
                     backgroundDetail.Items.AddRange(new object[] { "Solid", "Subtle gradient", "Stripes", "Dots" });
@@ -157,7 +158,10 @@ internal sealed class SettingsForm : Form
                     next.GradientPreset = Backdrops.Gradients[Math.Clamp(backgroundDetail.SelectedIndex, 0, Backdrops.Gradients.Count - 1)].Id;
                     break;
                 case 3:
-                    next.BackgroundImagePath = imagePath;
+                    next.BackgroundImagePath = backgroundDetail.SelectedIndex <= 0 ? null : imagePath;
+                    next.BackgroundPreset = null;
+                    next.GradientPreset = null;
+                    if (next.BackgroundImagePath == null) next.Background = BackgroundStyle.Solid;
                     break;
                 default:
                     next.Background = backgroundDetail.SelectedIndex switch
@@ -180,6 +184,11 @@ internal sealed class SettingsForm : Form
             next.ReducedMotion = motion.Checked;
             next.Animations = animations.Checked;
             _library.SetAppearance(next);
+            var plain = string.IsNullOrEmpty(next.BackgroundImagePath)
+                && string.IsNullOrEmpty(next.BackgroundPreset)
+                && string.IsNullOrEmpty(next.GradientPreset)
+                && next.Background == BackgroundStyle.Solid;
+            _library.ApplySpaceBackground(_library.Document.ActiveSpaceId, next, plain);
             var current = _library.Document.Settings.Copy();
             current.Layout = layout.SelectedIndex == 1 ? DesktopLayout.Sidebar : DesktopLayout.Main;
             _library.SetSettings(current);
