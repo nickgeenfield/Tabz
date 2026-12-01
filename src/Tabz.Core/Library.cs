@@ -116,13 +116,49 @@ public sealed class Library
         return OpResult.Done();
     }
 
-    public OpResult AddGroup(string spaceId, string name)
+    public OpResult AddGroup(string spaceId, string name, string? subgroupName = null, string? dotColor = null)
     {
         name = CleanName(name);
         if (name.Length == 0) return OpResult.Fail("Give the group a name.");
         if (Catalog.FindSpace(Document, spaceId) == null) return OpResult.Fail("Choose a space first.");
+        var sub = CleanName(subgroupName ?? "");
         Change("Added " + name, () =>
-            Catalog.FindSpace(Document, spaceId)!.Groups.Add(new Group { Id = Ids.New(), Name = name }));
+        {
+            var group = new Group { Id = Ids.New(), Name = name };
+            if (sub.Length > 0)
+            {
+                group.Subgroups.Add(new Subgroup
+                {
+                    Id = Ids.New(),
+                    Name = sub,
+                    DotColor = PaletteColors.NormalizeDot(dotColor)
+                });
+            }
+            Catalog.FindSpace(Document, spaceId)!.Groups.Add(group);
+        });
+        return OpResult.Done();
+    }
+
+    public OpResult PromoteSubgroup(string subgroupId)
+    {
+        var hit = Catalog.FindSubgroup(Document, subgroupId);
+        if (hit == null) return OpResult.Fail("That subgroup is no longer there.");
+        var name = hit.Value.Subgroup.Name;
+        Change("Moved " + name + " to its own group", () =>
+        {
+            var current = Catalog.FindSubgroup(Document, subgroupId);
+            if (current == null) return;
+            var parent = current.Value.Group;
+            var sub = current.Value.Subgroup;
+            var at = current.Value.Space.Groups.IndexOf(parent);
+            parent.Subgroups.Remove(sub);
+            current.Value.Space.Groups.Insert(Math.Max(0, at + 1), new Group
+            {
+                Id = Ids.New(),
+                Name = sub.Name,
+                Bookmarks = sub.Bookmarks
+            });
+        });
         return OpResult.Done();
     }
 

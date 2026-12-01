@@ -129,6 +129,7 @@ internal sealed class SettingsForm : Form
         var mono = Check(scroll, "Monochrome highlights", appearance.Monochrome, ref y);
         var copies = Check(scroll, "Show a copy button on every bookmark", appearance.ShowCopyButtons, ref y);
         var motion = Check(scroll, "Reduced motion", appearance.ReducedMotion, ref y);
+        var animations = Check(scroll, "Animations", appearance.Animations, ref y);
         var layout = Choices(scroll, "Desktop layout", y, "Board", "Sidebar");
         layout.SelectedIndex = settings.Layout == DesktopLayout.Sidebar ? 1 : 0;
         y += 72;
@@ -177,6 +178,7 @@ internal sealed class SettingsForm : Form
             next.Monochrome = mono.Checked;
             next.ShowCopyButtons = copies.Checked;
             next.ReducedMotion = motion.Checked;
+            next.Animations = animations.Checked;
             _library.SetAppearance(next);
             var current = _library.Document.Settings.Copy();
             current.Layout = layout.SelectedIndex == 1 ? DesktopLayout.Sidebar : DesktopLayout.Main;

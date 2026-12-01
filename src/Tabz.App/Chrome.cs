@@ -54,6 +54,7 @@ internal sealed class SpaceStrip : Panel
     public event Action? AddSpace;
     public event Action<string>? RenameSpace;
     public event Action<string>? DeleteSpace;
+    public event Action? AddSubgroup;
     public event Action<string, int>? ReorderSpace;
     public event Action<string, string>? MoveGroupToSpace;
 
@@ -112,7 +113,7 @@ internal sealed class SpaceStrip : Panel
             chip.Click += (_, _) => SpaceSelected?.Invoke(id);
             chip.MenuRequested += (sender, point) =>
             {
-                Menus.Space(sender, point, space, theme, () => RenameSpace?.Invoke(id), space.IsMain ? null : () => DeleteSpace?.Invoke(id));
+                Menus.Space(sender, point, space, theme, () => RenameSpace?.Invoke(id), space.IsMain ? null : () => DeleteSpace?.Invoke(id), () => AddSubgroup?.Invoke());
             };
             Controls.Add(chip);
             x += chip.Width + 6;
@@ -229,6 +230,7 @@ internal sealed class TopBar : Panel
         _spaces.AddSpace += () => AddSpace?.Invoke();
         _spaces.RenameSpace += id => RenameSpace?.Invoke(id);
         _spaces.DeleteSpace += id => DeleteSpace?.Invoke(id);
+        _spaces.AddSubgroup += () => AddSubgroup?.Invoke();
         _spaces.ReorderSpace += (id, index) => ReorderSpace?.Invoke(id, index);
         _spaces.MoveGroupToSpace += (group, space) => MoveGroupToSpace?.Invoke(group, space);
         _tips.SetToolTip(_sidebar, "Sidebar — switch between the board and the sidebar");
@@ -251,6 +253,7 @@ internal sealed class TopBar : Panel
     public event Action? AddSpace;
     public event Action<string>? RenameSpace;
     public event Action<string>? DeleteSpace;
+    public event Action? AddSubgroup;
     public event Action<string, int>? ReorderSpace;
     public event Action<string, string>? MoveGroupToSpace;
     public event Action? ToggleFold;
@@ -286,6 +289,17 @@ internal sealed class TopBar : Panel
         Apply(theme, _sidebar, _collapse, _scrollLeft, _scrollRight, _clear, _view, _edit, _reorder, _bulk, _lock, _themeButton, _style, _data);
         _create.Theme = theme;
         _sidebar.Active = library.Document.Settings.Layout == DesktopLayout.Sidebar;
+        _sidebar.Art = "sidebar";
+        _collapse.Art = collapsed ? "expand_all" : "collapse_all";
+        _view.Art = "view";
+        _edit.Art = "edit";
+        _reorder.Art = "reorder";
+        _bulk.Art = "select";
+        _lock.Art = session.Locked ? "lock_closed" : "lock_open";
+        _style.Art = "styling";
+        _themeButton.Art = "theme";
+        _data.Art = "import";
+        _create.Art = "add";
         _collapse.Icon = collapsed ? IconKind.ChevronDown : IconKind.ChevronUp;
         _view.Active = session.Mode == WorkMode.View;
         _edit.Active = session.Mode == WorkMode.Edit;
@@ -376,7 +390,13 @@ internal sealed class TopBar : Panel
         using var box = Geo.Round(new RectangleF(search.X, search.Y, search.Width, search.Height), 16);
         using var border = new Pen(theme.Line);
         g.DrawPath(border, box);
-        Icons.Draw(g, new Rectangle(search.X + 8, search.Y + 8, 16, 16), IconKind.Search, theme.Faint, 1.3f);
+        var searchArt = ToolbarArt.Get("search", theme.Dark);
+        if (searchArt != null)
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.DrawImage(searchArt, new Rectangle(search.X + 8, search.Y + 8, 16, 16));
+        }
         var modes = Rectangle.Union(_view.Bounds, _lock.Bounds);
         modes.Inflate(4, 4);
         using var pill = Geo.Round(modes, 18);

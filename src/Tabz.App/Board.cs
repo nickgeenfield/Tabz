@@ -834,7 +834,8 @@ internal sealed class BoardCanvas : Panel
 
 internal sealed class BoardView : Panel
 {
-    private readonly BoardCanvas _canvas = new() { Location = new Point(0, 0) };
+    private readonly VirtualSurface _surface = new();
+    private readonly BoardCanvas _canvas = new() { Visible = false };
     private readonly ToolTip _tips = new() { InitialDelay = 500, ReshowDelay = 200 };
     private readonly List<Control> _tiles = new();
     public BackdropBuffer Buffer { get; } = new();
@@ -845,9 +846,9 @@ internal sealed class BoardView : Panel
     {
         Ui.Prepare(this);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-        AutoScroll = true;
-        Controls.Add(_canvas);
-        Resize += (_, _) => LayoutTiles();
+        AutoScroll = false;
+        Controls.Add(_surface);
+        Resize += (_, _) => { if (_mode != null) _surface.Load(_mode); };
     }
 
     private RenderMode? _mode;
@@ -856,75 +857,12 @@ internal sealed class BoardView : Panel
     {
         _mode = mode;
         Buffer.Invalidate();
-        Redraw.Suspend(this);
-        _canvas.SuspendLayout();
-        SuspendLayout();
-        try
-        {
-            _tips.RemoveAll();
-            Clear(_canvas);
-            _tiles.Clear();
-            Empty?.Dispose();
-            Empty = null;
-            var space = mode.Document.Spaces.FirstOrDefault(s => s.Id == mode.SpaceId) ?? mode.Document.Spaces.FirstOrDefault(s => s.IsMain);
-            if (space == null) return;
-            var groups = space.Groups.Where(g => mode.OnlyGroupId == null || g.Id == mode.OnlyGroupId).ToList();
-            if (groups.Count == 0)
-            {
-                ShowEmpty(mode.Desk, null);
-                return;
-            }
-            _canvas.Visible = true;
-            var searching = mode.Desk.SearchQuery.Trim().Length > 0;
-            for (var i = 0; i < groups.Count; i++)
-            {
-                var column = new GroupColumn(mode.Desk, groups[i], space.Id, i, space.Folded);
-                if (!column.HasContent)
-                {
-                    column.Dispose();
-                    continue;
-                }
-                foreach (var pill in column.Pills)
-                    _tips.SetToolTip(pill, column.TipFor(pill.Bookmark));
-                _tiles.Add(column);
-                _canvas.Controls.Add(column);
-            }
-            if (_tiles.Count == 0 && searching)
-            {
-                ShowEmpty(mode.Desk, "No bookmarks match.");
-                return;
-            }
-            if (!searching && mode.OnlyGroupId == null)
-            {
-                var tile = new NewGroupTile(mode.Desk);
-                _tiles.Add(tile);
-                _canvas.Controls.Add(tile);
-            }
-            LayoutTiles();
-        }
-        finally
-        {
-            _canvas.ResumeLayout(false);
-            ResumeLayout(false);
-            Redraw.Resume(this);
-        }
+        _surface.Load(mode);
     }
 
-    public void InvalidateBookmark(string id)
-    {
-        foreach (var pill in _canvas.Controls.OfType<GroupColumn>().SelectMany(c => c.Pills))
-        {
-            if (pill.Bookmark.Id == id) pill.Invalidate();
-        }
-    }
+    public void InvalidateBookmark(string id) => _surface.Invalidate();
 
-    public void InvalidateGroup(string id)
-    {
-        foreach (var column in _canvas.Controls.OfType<GroupColumn>())
-        {
-            if (column.GroupId == id) column.Invalidate(true);
-        }
-    }
+    public void InvalidateGroup(string id) => _surface.Invalidate();
 
     private void LayoutTiles()
     {
@@ -990,12 +928,7 @@ internal sealed class BoardView : Panel
         AutoScrollMinSize = new Size(0, extent);
     }
 
-    public void ApplyWheel(int delta)
-    {
-        var max = ScrollMath.Max(AutoScrollMinSize.Height, ClientSize.Height);
-        var offset = AutoScrollPosition.Y < 0 ? -AutoScrollPosition.Y : 0;
-        AutoScrollPosition = new Point(0, ScrollMath.Move(offset, delta, max));
-    }
+    public void ApplyWheel(int delta) => _surface.ApplyWheel(delta);
 
     private void ShowEmpty(IDesk desk, string? message)
     {
@@ -1165,67 +1098,27 @@ internal sealed class NavPane : Panel
     public event Action<string?>? GroupChosen;
     public event Action? AddGroup;
 
+    private readonly SideSurface _side = new();
+
     public NavPane()
     {
         Ui.Prepare(this);
-        AutoScroll = true;
+        AutoScroll = false;
         Width = 248;
         BorderStyle = BorderStyle.None;
+        Controls.Add(_side);
+        _side.SpaceChosen += id => SpaceChosen?.Invoke(id);
+        _side.GroupChosen += id => { SelectedGroupId = id; GroupChosen?.Invoke(id); };
+        _side.AddGroup += () => AddGroup?.Invoke();
     }
 
     public void Render(TabzDocument document, string spaceId, Palette theme, IDesk desk)
     {
-        while (Controls.Count > 0)
-        {
-            var child = Controls[0];
-            Controls.RemoveAt(0);
-            child.Dispose();
-        }
-        BackColor = theme.Dark ? Color.FromArgb(14, 14, 16) : Color.FromArgb(240, 240, 242);
-        var y = 18;
-        y = Heading(theme, "Spaces", y);
-        foreach (var space in document.Spaces)
-        {
-            var id = space.Id;
-            var active = id == spaceId;
-            var button = Row(theme, space.Name, active, null, desk);
-            button.Click += (_, _) => SpaceChosen?.Invoke(id);
-            button.SetBounds(12, y, Width - 28, 32);
-            Controls.Add(button);
-            y += 34;
-        }
-        y += 12;
-        y = Heading(theme, "Groups", y);
-        var all = Row(theme, "All groups", SelectedGroupId == null, null, desk);
-        all.Click += (_, _) => { SelectedGroupId = null; GroupChosen?.Invoke(null); };
-        all.SetBounds(12, y, Width - 28, 32);
-        Controls.Add(all);
-        y += 34;
-        var spaceGroups = document.Spaces.FirstOrDefault(s => s.Id == spaceId)?.Groups ?? new List<Group>();
-        if (SelectedGroupId != null && spaceGroups.All(g => g.Id != SelectedGroupId))
-            SelectedGroupId = null;
-        foreach (var group in spaceGroups)
-        {
-            var id = group.Id;
-            var button = Row(theme, group.Name, SelectedGroupId == id, id, desk);
-            button.Click += (_, _) => { SelectedGroupId = id; GroupChosen?.Invoke(id); };
-            button.SetBounds(12, y, Width - 28, 32);
-            Controls.Add(button);
-            y += 34;
-        }
-        var add = new QuietButton { Label = "New group", Icon = IconKind.Plus, Theme = theme, Width = Width - 28, Height = 32 };
-        add.Click += (_, _) => AddGroup?.Invoke();
-        add.SetBounds(12, y + 6, Width - 28, 32);
-        Controls.Add(add);
-        AutoScrollMinSize = new Size(0, ScrollMath.Extent(add.Bottom));
+        BackColor = theme.Page;
+        _side.Load(document, spaceId, SelectedGroupId, theme);
     }
 
-    public void ApplyWheel(int delta)
-    {
-        var max = ScrollMath.Max(AutoScrollMinSize.Height, ClientSize.Height);
-        var offset = AutoScrollPosition.Y < 0 ? -AutoScrollPosition.Y : 0;
-        AutoScrollPosition = new Point(0, ScrollMath.Move(offset, delta, max));
-    }
+    public void ApplyWheel(int delta) => _side.ApplyWheel(delta);
 
     private int Heading(Palette theme, string text, int y)
     {
@@ -1310,6 +1203,7 @@ internal static class Menus
     public static void Subgroup(Control owner, Point point, Subgroup subgroup, string groupId, IDesk desk)
     {
         var menu = CalmMenu.Create(desk.Theme);
+        menu.Items.Add(CalmMenu.Item("Move to its own group", () => desk.PromoteSubgroup(subgroup.Id)));
         menu.Items.Add(CalmMenu.Item("Rename", () => desk.RenameSubgroup(subgroup.Id)));
         menu.Items.Add(CalmMenu.Item("New bookmark", () => desk.AddBookmark(groupId, subgroup.Id)));
         menu.Items.Add(CalmMenu.Item("Open all", () => desk.OpenAllSubgroup(subgroup.Id)));
@@ -1326,10 +1220,11 @@ internal static class Menus
         menu.Show(owner, point);
     }
 
-    public static void Space(Control owner, Point point, Space space, Palette palette, Action rename, Action? delete)
+    public static void Space(Control owner, Point point, Space space, Palette palette, Action rename, Action? delete, Action? subgroup = null)
     {
         var menu = CalmMenu.Create(palette);
         menu.Items.Add(CalmMenu.Item("Rename", rename));
+        if (subgroup != null) menu.Items.Add(CalmMenu.Item("New subgroup", subgroup));
         if (!space.IsMain && delete != null)
             menu.Items.Add(CalmMenu.Item("Delete", delete));
         menu.Show(owner, point);

@@ -216,6 +216,9 @@ internal sealed class BookmarkEditor : Form
     private readonly Label _titleCaption;
     private readonly Label _kindCaption;
     private readonly Label _addressCaption;
+    private readonly Label _subtitle;
+    private readonly Label _helper;
+    private readonly ComboBox _highlightList;
     private readonly QuietButton? _deleteButton;
     private string? _highlight;
     private bool _makingGroup;
@@ -226,7 +229,7 @@ internal sealed class BookmarkEditor : Form
         _theme = theme;
         _document = document;
         _editing = existing != null;
-        Text = existing == null ? "New bookmark" : "Edit bookmark";
+        Text = existing == null ? "Add Bookmark" : "Edit Bookmark";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
@@ -237,12 +240,22 @@ internal sealed class BookmarkEditor : Form
         ClientSize = new Size(520, 640);
         BackColor = theme.Page;
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+        _subtitle = Caption(theme, "Save a link to one of your groups.");
+        _helper = Caption(theme, "Opens in your default browser.");
         _titleCaption = Caption(theme, "Title");
         _kindCaption = Caption(theme, "Link type");
-        _addressCaption = Caption(theme, "Address");
+        _addressCaption = Caption(theme, "URL");
+        _highlightList = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+        _highlightList.Items.Add("Not highlighted");
+        foreach (var color in new[] { "blue", "red", "green", "yellow", "purple", "orange" })
+            _highlightList.Items.Add(PaletteColors.Label(color));
+        _highlightList.SelectedIndexChanged += (_, _) =>
+        {
+            _highlight = _highlightList.SelectedIndex <= 0 ? null : new[] { "blue", "red", "green", "yellow", "purple", "orange" }[_highlightList.SelectedIndex - 1];
+        };
         _title = new TextField(theme, "Gmail");
         _kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
-        _kind.Items.AddRange(new object[] { "Website", "File", "Folder", "Email" });
+        _kind.Items.AddRange(new object[] { "Website", "File", "Email" });
         _url = new TextField(theme, "https://");
         _path = new TextField(theme, @"C:\Folder\file");
         _browse = new QuietButton { Label = "Browse", Theme = theme, Width = 96, Height = 34 };
@@ -283,9 +296,8 @@ internal sealed class BookmarkEditor : Form
             _title.Box.Text = existing.Title;
             _kind.SelectedIndex = existing.Kind switch
             {
-                BookmarkKind.File => 1,
-                BookmarkKind.Folder => 2,
-                BookmarkKind.Email => 3,
+                BookmarkKind.File or BookmarkKind.Folder => 1,
+                BookmarkKind.Email => 2,
                 _ => 0
             };
             _url.Box.Text = existing.Url;
@@ -344,7 +356,7 @@ internal sealed class BookmarkEditor : Form
             FillSubgroups();
             if (_subgroup.Items.Count > 1) _subgroup.SelectedIndex = _subgroup.Items.Count - 1;
         };
-        Controls.AddRange(new Control[] { _titleCaption, _kindCaption, _addressCaption, _title, _kind, _url, _path, _browse, _email, _subject, _body, _copy, _space, _group, _subgroup, _newGroup, _error, _cancel, _save, _newGroupButton, _newSubgroupButton });
+        Controls.AddRange(new Control[] { _subtitle, _helper, _titleCaption, _kindCaption, _addressCaption, _highlightList, _title, _kind, _url, _path, _browse, _email, _subject, _body, _copy, _space, _group, _subgroup, _newGroup, _error, _cancel, _save, _newGroupButton, _newSubgroupButton });
         foreach (var swatch in _swatches) Controls.Add(swatch);
         if (_deleteButton != null) Controls.Add(_deleteButton);
         AcceptButton = _save;
@@ -383,7 +395,7 @@ internal sealed class BookmarkEditor : Form
         {
             Id = id ?? "",
             Title = _title.Box.Text,
-            Kind = Kind(),
+            Kind = Kind() == BookmarkKind.File && Directory.Exists(_path.Box.Text) ? BookmarkKind.Folder : Kind(),
             Url = _url.Box.Text,
             Path = _path.Box.Text,
             EmailTo = _email.Box.Text,
@@ -413,8 +425,7 @@ internal sealed class BookmarkEditor : Form
     private BookmarkKind Kind() => _kind.SelectedIndex switch
     {
         1 => BookmarkKind.File,
-        2 => BookmarkKind.Folder,
-        3 => BookmarkKind.Email,
+        2 => BookmarkKind.Email,
         _ => BookmarkKind.Web
     };
 
@@ -543,14 +554,27 @@ internal sealed class BookmarkEditor : Form
         _addressCaption.Text = kind switch
         {
             BookmarkKind.Email => "Email",
-            BookmarkKind.File or BookmarkKind.Folder => "File path",
+            BookmarkKind.File or BookmarkKind.Folder => "File URL",
             _ => "URL"
         };
+        _helper.Text = kind switch
+        {
+            BookmarkKind.Email => "Opens in your mail app.",
+            BookmarkKind.File or BookmarkKind.Folder => "Opens directly on Windows.",
+            _ => "Opens in your default browser."
+        };
+        _save.Label = _editing ? "Save Bookmark" : "Create Bookmark";
+        _newGroupButton.Label = "+";
+        _newSubgroupButton.Label = "+";
+        Text = _editing ? "Edit Bookmark" : "Add Bookmark";
+        Put(_subtitle, "subtitle", true);
+        Put(_kind, "segment", true);
         Put(_addressCaption, "addressLabel", true);
         Put(_url, "address", field == DialogField.Website);
         Put(_path, "address", field == DialogField.File);
         Put(_browse, "browse", field == DialogField.File);
         Put(_email, "address", field == DialogField.Email);
+        Put(_helper, "helper", true);
         Put(_subject, "subject", field == DialogField.Email);
         Put(_body, "body", field == DialogField.Email);
         Put(_titleCaption, "titleLabel", true);
@@ -558,7 +582,12 @@ internal sealed class BookmarkEditor : Form
         Put(_kindCaption, "kindLabel", true);
         Put(_kind, "kind", true);
         for (var i = 0; i < _swatches.Count; i++)
-            Put(_swatches[i], "swatch" + i, map.ContainsKey("swatch" + i));
+            _swatches[i].Visible = false;
+        var colors = new[] { "blue", "red", "green", "yellow", "purple", "orange" };
+        var selected = Array.IndexOf(colors, _highlight ?? "");
+        if (_highlightList.SelectedIndex != selected + (selected < 0 ? 1 : 1) && _highlightList.Items.Count > 0 && !_highlightList.Focused)
+            _highlightList.SelectedIndex = selected < 0 ? 0 : selected + 1;
+        Put(_highlightList, "highlight", true);
         Put(_copy, "copy", true);
         Put(_space, "space", true);
         Put(_group, "group", true);
@@ -566,7 +595,7 @@ internal sealed class BookmarkEditor : Form
         Put(_subgroup, "subgroup", true);
         Put(_newSubgroupButton, "newSubgroup", true);
         _newGroup.Visible = false;
-        Put(_cancel, "cancel", true);
+        _cancel.Visible = false;
         Put(_save, "save", true);
         if (_deleteButton != null && map.TryGetValue("cancel", out var cancel))
         {
@@ -578,6 +607,91 @@ internal sealed class BookmarkEditor : Form
     }
 
     private sealed record Choice(string Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
+}
+
+internal sealed class GroupEditor : Form
+{
+    public (string SpaceId, string Name, string? Subgroup, string Dot)? Answer { get; private set; }
+
+    private GroupEditor(Palette theme, TabzDocument document, string spaceId)
+    {
+        Text = "Add Group";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        StartPosition = FormStartPosition.CenterParent;
+        MinimizeBox = false;
+        MaximizeBox = false;
+        ShowInTaskbar = false;
+        AutoScaleMode = AutoScaleMode.None;
+        BackColor = theme.Page;
+        Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+        AppIcons.Apply(this);
+        var subtitle = new Label { Text = "Create a group to organize related bookmarks.", ForeColor = theme.Muted, BackColor = theme.Page };
+        var spaceLabel = new Label { Text = "Space", ForeColor = theme.Muted, BackColor = theme.Page };
+        var space = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+        foreach (var item in document.Spaces) space.Items.Add(new Opt(item.Id, item.Name));
+        var nameLabel = new Label { Text = "Group name", ForeColor = theme.Muted, BackColor = theme.Page };
+        var name = new TextField(theme, "Development");
+        var subLabel = new Label { Text = "Initial subgroup (optional)", ForeColor = theme.Muted, BackColor = theme.Page };
+        var subgroup = new TextField(theme, "Optional");
+        var dots = new FlowLayoutPanel { BackColor = theme.Page, Height = 28 };
+        var chosen = "blue";
+        foreach (var color in new[] { "blue", "red", "green", "yellow", "purple", "orange" })
+        {
+            var swatch = new Swatch(theme, color) { Width = 22, Height = 22 };
+            var pick = color;
+            swatch.Click += (_, _) => chosen = pick;
+            dots.Controls.Add(swatch);
+        }
+        var save = new QuietButton { Label = "Create Group", Theme = theme, Primary = true };
+        save.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(name.Box.Text)) return;
+            Answer = ((space.SelectedItem as Opt)?.Id ?? spaceId, name.Box.Text.Trim(), string.IsNullOrWhiteSpace(subgroup.Box.Text) ? null : subgroup.Box.Text.Trim(), chosen);
+            DialogResult = DialogResult.OK;
+        };
+        Controls.AddRange(new Control[] { subtitle, spaceLabel, space, nameLabel, name, subLabel, subgroup, dots, save });
+        void Place()
+        {
+            var scale = Math.Max(1f, DeviceDpi / 96f);
+            var width = (int)Math.Round(460 * scale);
+            var slots = GroupDialogLayout.Measure(scale, width);
+            void Put(Control control, string key)
+            {
+                var slot = slots.First(item => item.Name == key).Bounds;
+                control.Bounds = new Rectangle(slot.X, slot.Y, slot.Width, slot.Height);
+            }
+            Put(subtitle, "subtitle");
+            Put(spaceLabel, "spaceLabel");
+            Put(space, "space");
+            Put(nameLabel, "nameLabel");
+            Put(name, "name");
+            Put(subLabel, "subLabel");
+            Put(subgroup, "subgroup");
+            Put(dots, "dots");
+            Put(save, "save");
+            ClientSize = new Size(width, save.Bottom + (int)Math.Round(20 * scale));
+        }
+        Shown += (_, _) => Place();
+        Place();
+        if (space.Items.Count > 0)
+        {
+            var index = 0;
+            for (var i = 0; i < space.Items.Count; i++)
+                if ((space.Items[i] as Opt)?.Id == spaceId) index = i;
+            space.SelectedIndex = index;
+        }
+    }
+
+    public static (string SpaceId, string Name, string? Subgroup, string Dot)? Show(IWin32Window owner, Palette theme, TabzDocument document, string spaceId)
+    {
+        using var form = new GroupEditor(theme, document, spaceId);
+        return form.ShowDialog(owner) == DialogResult.OK ? form.Answer : null;
+    }
+
+    private sealed record Opt(string Id, string Label)
     {
         public override string ToString() => Label;
     }

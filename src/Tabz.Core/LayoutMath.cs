@@ -8,7 +8,7 @@ public static class FocusGuard
 
 public static class ToastTiming
 {
-    public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(4);
+    public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(2);
 
     public static bool ShouldHide(TimeSpan elapsed, bool clicked) =>
         clicked || elapsed >= Lifetime;
@@ -110,6 +110,8 @@ public static class BookmarkDialogLayout
             y += height + gap;
         }
 
+        Full("subtitle", S(18));
+        Full("segment", S(36));
         Full("addressLabel", S(20));
         if (field == DialogField.File)
         {
@@ -127,6 +129,7 @@ public static class BookmarkDialogLayout
             Full("subject", S(40));
             Full("body", S(72));
         }
+        Full("helper", S(18));
 
         Full("titleLabel", S(20));
         Full("title", S(40));
@@ -152,18 +155,16 @@ public static class BookmarkDialogLayout
         y += swatch + gap;
 
         Full("copy", S(28));
-        var action = S(148);
-        var half = Math.Max(S(100), (width - action - gap * 2) / 2);
-        Line("space", S(32), pad, half);
-        Line("group", S(32), pad + half + gap, half);
-        Line("newGroup", S(32), pad + width - action, action);
+        Full("space", S(32));
+        var plus = S(36);
+        var fieldW = Math.Max(S(80), (width - plus * 2 - gap * 3) / 2);
+        Line("group", S(32), pad, fieldW);
+        Line("newGroup", S(32), pad + fieldW + gap, plus);
+        Line("subgroup", S(32), pad + fieldW + gap + plus + gap, fieldW);
+        Line("newSubgroup", S(32), pad + width - plus, plus);
         y += S(32) + gap;
-        Line("subgroup", S(32), pad, Math.Max(S(120), width - action - gap));
-        Line("newSubgroup", S(32), pad + width - action, action);
-        y += S(32) + gap;
-        var button = S(104);
-        Line("cancel", S(36), pad + width - button * 2 - gap, button);
-        Line("save", S(36), pad + width - button, button);
+        Full("highlight", S(36));
+        Full("save", S(44));
         return rows;
     }
 
@@ -189,7 +190,7 @@ public static class EmptySpaceLayout
         var factor = scale < 1f ? 1f : scale;
         int S(int value) => Math.Max(1, (int)Math.Round(value * factor));
         var margin = S(32);
-        var inner = Math.Max(S(220), width - margin * 2);
+        var inner = Math.Max(S(80), width - margin * 2);
         var block = Math.Min(inner, S(560));
         var x = Math.Max(margin, (width - block) / 2);
         var stack = S(40) + S(16) + S(28) + S(28) + S(40);
@@ -198,12 +199,22 @@ public static class EmptySpaceLayout
         y = heading.Bottom + S(12);
         var subtitle = new Box(x, y, block, S(28));
         y = subtitle.Bottom + S(28);
-        var button = S(168);
+        var buttonW = Math.Min(S(168), block);
         var gap = S(12);
-        var row = button * 2 + gap;
-        var bx = x + Math.Max(0, (block - row) / 2);
-        var add = new Box(bx, y, button, S(40));
-        var import = new Box(add.Right + gap, y, button, S(40));
+        Box add;
+        Box import;
+        if (block < buttonW * 2 + gap)
+        {
+            add = new Box(x, y, block, S(40));
+            import = new Box(x, add.Bottom + gap, block, S(40));
+        }
+        else
+        {
+            var row = buttonW * 2 + gap;
+            var bx = x + Math.Max(0, (block - row) / 2);
+            add = new Box(bx, y, buttonW, S(40));
+            import = new Box(add.Right + gap, y, buttonW, S(40));
+        }
         return new EmptySlot[]
         {
             new("heading", heading),
@@ -223,6 +234,35 @@ public static class EmptySpaceLayout
             }
         }
         return false;
+    }
+}
+
+public static class GroupDialogLayout
+{
+    public static IReadOnlyList<DialogSlot> Measure(float scale, int clientWidth)
+    {
+        var factor = scale < 1f ? 1f : scale;
+        int S(int value) => Math.Max(1, (int)Math.Round(value * factor));
+        var pad = S(20);
+        var width = Math.Max(S(280), clientWidth - pad * 2);
+        var y = pad;
+        var gap = S(8);
+        var rows = new List<DialogSlot>();
+        void Full(string name, int height)
+        {
+            rows.Add(new DialogSlot(name, new Box(pad, y, width, height)));
+            y += height + gap;
+        }
+        Full("subtitle", S(18));
+        Full("spaceLabel", S(18));
+        Full("space", S(36));
+        Full("nameLabel", S(18));
+        Full("name", S(40));
+        Full("subLabel", S(18));
+        Full("subgroup", S(40));
+        Full("dots", S(28));
+        Full("save", S(44));
+        return rows;
     }
 }
 

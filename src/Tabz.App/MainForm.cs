@@ -73,6 +73,7 @@ internal sealed class MainForm : Form, IDesk
         _top.AddSpace += AddSpace;
         _top.RenameSpace += id => Rename("Rename space", "Space name", name => _library.RenameSpace(id, name), CurrentName(id));
         _top.DeleteSpace += id => Finish(_library.DeleteSpace(id));
+        _top.AddSubgroup += CreateSubgroup;
         _top.ReorderSpace += (id, index) => Finish(_library.MoveSpace(id, index));
         _top.MoveGroupToSpace += (group, space) => Finish(_library.MoveGroupToSpace(group, space, int.MaxValue));
         _top.ToggleFold += ToggleFold;
@@ -280,6 +281,8 @@ internal sealed class MainForm : Form, IDesk
         }
         Finish(_library.MoveBookmarkTo(bookmarkId, choice.Value.GroupId, subgroupId, int.MaxValue));
     }
+
+    public void PromoteSubgroup(string subgroupId) => Finish(_library.PromoteSubgroup(subgroupId));
 
     public void OfferMoveGroup(string groupId)
     {
@@ -679,9 +682,9 @@ internal sealed class MainForm : Form, IDesk
 
     private void AddGroup()
     {
-        var name = Prompts.Ask(this, _theme, "New group", "Group name");
-        if (string.IsNullOrWhiteSpace(name)) return;
-        Finish(_library.AddGroup(ActiveId(), name));
+        var answer = GroupEditor.Show(this, _theme, _library.Document, ActiveId());
+        if (answer == null) return;
+        Finish(_library.AddGroup(answer.Value.SpaceId, answer.Value.Name, answer.Value.Subgroup, answer.Value.Dot));
     }
 
     private void Rename(string title, string label, Func<string, OpResult> apply, string current)

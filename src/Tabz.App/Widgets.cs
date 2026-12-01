@@ -49,6 +49,7 @@ internal interface IDesk
     void OpenStyling();
     void MoveBookmark(string bookmarkId);
     void OfferMoveGroup(string groupId);
+    void PromoteSubgroup(string subgroupId);
 }
 
 internal readonly record struct Payload(string Kind, string A, string B)
@@ -88,7 +89,8 @@ internal class QuietButton : Control, IButtonControl
     }
 
     public string Label { get; set; } = "";
-    public IconKind Icon { get; set; } = IconKind.None;
+    public IconKind Icon { get; set; }
+    public string? Art { get; set; }
     public bool Primary { get; set; }
     private bool _active;
     public bool Active
@@ -210,7 +212,16 @@ internal class QuietButton : Control, IButtonControl
         var gap = Label.Length > 0 && icon > 0 ? 6 : 0;
         var total = icon + gap + textWidth;
         var x = AlignLeft ? 12 : Math.Max(8, (Width - total) / 2);
-        if (icon > 0)
+        var art = string.IsNullOrEmpty(Art) || theme == null ? null : ToolbarArt.Get(Art, theme.Dark);
+        if (art != null)
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            var box = new Rectangle(Label.Length == 0 ? (Width - 20) / 2 : x, (Height - 20) / 2, 20, 20);
+            g.DrawImage(art, box);
+            x = box.Right + gap;
+        }
+        else if (icon > 0)
         {
             Icons.Draw(g, new Rectangle(x, (Height - 16) / 2, 16, 16), Icon, ink, 1.6f);
             x += icon + gap;

@@ -1,0 +1,301 @@
+namespace Tabz;
+
+public static class ToolbarIconSet
+{
+    public static readonly string[] Names =
+    [
+        "sidebar", "collapse_all", "expand_all", "view", "edit", "reorder", "select",
+        "lock_open", "lock_closed", "styling", "theme", "import", "add", "search", "copy"
+    ];
+}
+
+public static class Motion
+{
+    public const int HoverMilliseconds = 140;
+
+    public static float EaseOut(float t)
+    {
+        var x = Math.Clamp(t, 0f, 1f);
+        return 1f - (1f - x) * (1f - x);
+    }
+}
+
+public sealed class VLink
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public BookmarkKind Kind { get; set; }
+    public string Url { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string? Highlight { get; set; }
+}
+
+public sealed class VSub
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Dot { get; set; } = "neutral";
+    public bool Collapsed { get; set; }
+    public List<VLink> Links { get; set; } = new();
+}
+
+public sealed class VGroup
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool Collapsed { get; set; }
+    public List<VLink> Links { get; set; } = new();
+    public List<VSub> Subs { get; set; } = new();
+}
+
+public sealed class VGlyph
+{
+    public string Part { get; set; } = "";
+    public string Id { get; set; } = "";
+    public string GroupId { get; set; } = "";
+    public string? SubgroupId { get; set; }
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int W { get; set; }
+    public int H { get; set; }
+    public int Index { get; set; }
+    public string Text { get; set; } = "";
+    public string? Detail { get; set; }
+    public int Bottom => Y + H;
+}
+
+public sealed class VPage
+{
+    public List<VGlyph> Glyphs { get; set; } = new();
+    public int ContentHeight { get; set; }
+    public int Columns { get; set; } = 1;
+}
+
+public static class VirtualBoard
+{
+    public static VPage Compose(
+        IReadOnlyList<VGroup> groups,
+        int viewportWidth,
+        int columnWidth,
+        int gap,
+        int pad,
+        bool singleColumn,
+        bool showAll,
+        bool expandAll,
+        string? query,
+        int pillHeight)
+    {
+        var page = new VPage();
+        var matched = Filter(groups, query);
+        if (matched.Count == 0)
+        {
+            page.Glyphs.Add(new VGlyph
+            {
+                Part = groups.Count == 0 ? "empty" : "nomatch",
+                X = 0,
+                Y = 0,
+                W = Math.Max(1, viewportWidth),
+                H = 280
+            });
+            page.ContentHeight = ScrollMath.Extent(280);
+            return page;
+        }
+
+        var width = Math.Max(160, columnWidth);
+        var cols = singleColumn ? 1 : Masonry.ColumnCount(viewportWidth, width, gap, pad);
+        page.Columns = cols;
+        var slots = Masonry.Place(matched.Count + (showAll ? 1 : 0), singleColumn ? width + pad * 2 : viewportWidth, width, gap, pad);
+        var heights = new int[matched.Count + (showAll ? 1 : 0)];
+        var columns = new List<VGlyph>[matched.Count + (showAll ? 1 : 0)];
+        for (var i = 0; i < matched.Count; i++)
+        {
+            columns[i] = Column(matched[i], width, pillHeight, expandAll || !matched[i].Collapsed);
+            heights[i] = columns[i].Sum(g => g.H) + 8;
+        }
+        if (showAll)
+        {
+            columns[^1] = [new VGlyph { Part = "fresh", Text = "New group", W = width, H = 56 }];
+            heights[^1] = 56;
+        }
+
+        var rows = (int)Math.Ceiling(heights.Length / (double)cols);
+        var rowHeight = new int[Math.Max(1, rows)];
+        for (var i = 0; i < heights.Length; i++)
+            rowHeight[i / cols] = Math.Max(rowHeight[i / cols], heights[i]);
+        var y = pad;
+        var bottom = pad;
+        for (var row = 0; row < rows; row++)
+        {
+            for (var col = 0; col < cols; col++)
+            {
+                var index = row * cols + col;
+                if (index >= columns.Length) break;
+                var left = index < slots.Count ? slots[index].X : pad;
+                var cursor = y;
+                foreach (var glyph in columns[index])
+                {
+                    glyph.X = left;
+                    glyph.Y = cursor;
+                    glyph.W = width;
+                    page.Glyphs.Add(glyph);
+                    cursor += glyph.H;
+                }
+                bottom = Math.Max(bottom, cursor);
+            }
+            y += rowHeight[row] + gap;
+        }
+        page.ContentHeight = ScrollMath.Extent(bottom);
+        return page;
+    }
+
+    public static IReadOnlyList<VGlyph> Cull(IReadOnlyList<VGlyph> glyphs, int scrollY, int viewHeight, int overscan = 48)
+    {
+        var top = scrollY - overscan;
+        var bottom = scrollY + Math.Max(1, viewHeight) + overscan;
+        var visible = new List<VGlyph>();
+        foreach (var glyph in glyphs)
+        {
+            if (glyph.Bottom >= top && glyph.Y <= bottom)
+                visible.Add(glyph);
+        }
+        return visible;
+    }
+
+    public static VGlyph? Hit(IReadOnlyList<VGlyph> glyphs, int x, int y)
+    {
+        for (var i = glyphs.Count - 1; i >= 0; i--)
+        {
+            var glyph = glyphs[i];
+            if (x >= glyph.X && x < glyph.X + glyph.W && y >= glyph.Y && y < glyph.Bottom)
+                return glyph;
+        }
+        return null;
+    }
+
+    private static List<VGroup> Filter(IReadOnlyList<VGroup> groups, string? query)
+    {
+        var q = (query ?? "").Trim();
+        if (q.Length == 0) return groups.ToList();
+        var list = new List<VGroup>();
+        foreach (var group in groups)
+        {
+            var copy = new VGroup { Id = group.Id, Name = group.Name, Collapsed = group.Collapsed };
+            var named = group.Name.Contains(q, StringComparison.OrdinalIgnoreCase);
+            if (named) copy.Links.AddRange(group.Links);
+            else copy.Links.AddRange(group.Links.Where(link => Matches(link, q)));
+            foreach (var sub in group.Subs)
+            {
+                var subNamed = named || sub.Name.Contains(q, StringComparison.OrdinalIgnoreCase);
+                var links = subNamed ? sub.Links : sub.Links.Where(link => Matches(link, q)).ToList();
+                if (!subNamed && links.Count == 0) continue;
+                copy.Subs.Add(new VSub { Id = sub.Id, Name = sub.Name, Dot = sub.Dot, Collapsed = sub.Collapsed, Links = links.ToList() });
+            }
+            if (named || copy.Links.Count > 0 || copy.Subs.Count > 0)
+                list.Add(copy);
+        }
+        return list;
+    }
+
+    private static bool Matches(VLink link, string query) =>
+        link.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || link.Url.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || link.Path.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || link.Email.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    private static List<VGlyph> Column(VGroup group, int width, int pill, bool open)
+    {
+        var list = new List<VGlyph>
+        {
+            new() { Part = "group", Id = group.Id, GroupId = group.Id, Text = group.Name, H = 34, W = width }
+        };
+        if (!open && group.Collapsed)
+            return list;
+        var index = 0;
+        foreach (var link in group.Links)
+        {
+            list.Add(Link(link, group.Id, null, index++, pill, width));
+        }
+        foreach (var sub in group.Subs)
+        {
+            list.Add(new VGlyph
+            {
+                Part = "sub",
+                Id = sub.Id,
+                GroupId = group.Id,
+                SubgroupId = sub.Id,
+                Text = sub.Name,
+                Detail = sub.Dot,
+                H = 26,
+                W = width
+            });
+            if (sub.Collapsed) continue;
+            var subIndex = 0;
+            foreach (var link in sub.Links)
+                list.Add(Link(link, group.Id, sub.Id, subIndex++, pill, width));
+        }
+        list.Add(new VGlyph { Part = "add", Id = group.Id, GroupId = group.Id, Text = "Add New", H = 28, W = width });
+        return list;
+    }
+
+    private static VGlyph Link(VLink link, string groupId, string? subId, int index, int pill, int width) => new()
+    {
+        Part = "link",
+        Id = link.Id,
+        GroupId = groupId,
+        SubgroupId = subId,
+        Text = link.Title,
+        Detail = link.Highlight,
+        Index = index,
+        H = Math.Max(28, pill + 6),
+        W = width
+    };
+}
+
+public static class SideNav
+{
+    public sealed class Row
+    {
+        public string Part { get; set; } = "";
+        public string Id { get; set; } = "";
+        public string Text { get; set; } = "";
+        public int Y { get; set; }
+        public int H { get; set; } = 34;
+        public bool Active { get; set; }
+    }
+
+    public static IReadOnlyList<Row> Compose(IReadOnlyList<(string Id, string Name)> spaces, string activeSpace, IReadOnlyList<(string Id, string Name)> groups, string? selectedGroup)
+    {
+        var rows = new List<Row>();
+        var y = 16;
+        rows.Add(new Row { Part = "label", Text = "Spaces", Y = y, H = 22 });
+        y += 24;
+        foreach (var space in spaces)
+        {
+            rows.Add(new Row { Part = "space", Id = space.Id, Text = space.Name, Y = y, Active = space.Id == activeSpace });
+            y += 36;
+        }
+        y += 8;
+        rows.Add(new Row { Part = "label", Text = "Groups", Y = y, H = 22 });
+        y += 24;
+        rows.Add(new Row { Part = "all", Text = "All groups", Y = y, Active = string.IsNullOrEmpty(selectedGroup) });
+        y += 36;
+        foreach (var group in groups)
+        {
+            rows.Add(new Row { Part = "group", Id = group.Id, Text = group.Name, Y = y, Active = group.Id == selectedGroup });
+            y += 36;
+        }
+        rows.Add(new Row { Part = "add", Text = "New group", Y = y + 6 });
+        return rows;
+    }
+
+    public static int Height(IReadOnlyList<Row> rows) =>
+        rows.Count == 0 ? 0 : ScrollMath.Extent(rows.Max(row => row.Y + row.H));
+
+    public static IReadOnlyList<Row> Cull(IReadOnlyList<Row> rows, int scrollY, int viewHeight)
+    {
+        var top = scrollY - 20;
+        var bottom = scrollY + viewHeight + 20;
+        return rows.Where(row => row.Y + row.H >= top && row.Y <= bottom).ToList();
+    }
+}

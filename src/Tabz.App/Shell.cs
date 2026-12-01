@@ -199,17 +199,42 @@ internal sealed class FaviconClient : IDisposable
         }
     }
 
-    private static void Post(Control ui, Image? image, Action<Image?> ready)
+    private readonly List<(Control Ui, Image? Image, Action<Image?> Ready)> _flush = new();
+    private System.Windows.Forms.Timer? _flushTimer;
+
+    private void Post(Control ui, Image? image, Action<Image?> ready)
     {
         try
         {
             if (ui.IsDisposed) return;
-            if (ui.InvokeRequired) ui.BeginInvoke(() => { if (!ui.IsDisposed) ready(image); });
-            else ready(image);
+            if (ui.InvokeRequired)
+            {
+                ui.BeginInvoke(() => Post(ui, image, ready));
+                return;
+            }
+            _flush.Add((ui, image, ready));
+            _flushTimer ??= new System.Windows.Forms.Timer { Interval = 150 };
+            _flushTimer.Tick -= Flush;
+            _flushTimer.Tick += Flush;
+            if (!_flushTimer.Enabled) _flushTimer.Start();
         }
         catch
         {
-            // The pill was disposed while the icon was in flight.
+            // The surface was disposed while the icon was in flight.
+        }
+    }
+
+    private void Flush(object? sender, EventArgs e)
+    {
+        _flushTimer?.Stop();
+        var batch = _flush.ToArray();
+        _flush.Clear();
+        var seen = new HashSet<Control>();
+        foreach (var item in batch)
+        {
+            if (item.Ui.IsDisposed) continue;
+            item.Ready(item.Image);
+            if (seen.Add(item.Ui)) item.Ui.Invalidate();
         }
     }
 

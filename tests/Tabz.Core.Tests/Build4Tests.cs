@@ -107,9 +107,9 @@ public class Build4Tests
     [Fact]
     public void Toasts_hide_after_four_seconds_or_when_clicked()
     {
-        Assert.Equal(TimeSpan.FromSeconds(4), ToastTiming.Lifetime);
-        Assert.False(ToastTiming.ShouldHide(TimeSpan.FromSeconds(3.9), clicked: false));
-        Assert.True(ToastTiming.ShouldHide(TimeSpan.FromSeconds(4), clicked: false));
+        Assert.Equal(TimeSpan.FromSeconds(2), ToastTiming.Lifetime);
+        Assert.False(ToastTiming.ShouldHide(TimeSpan.FromSeconds(1.9), clicked: false));
+        Assert.True(ToastTiming.ShouldHide(TimeSpan.FromSeconds(2), clicked: false));
         Assert.True(ToastTiming.ShouldHide(TimeSpan.Zero, clicked: true));
     }
 

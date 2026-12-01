@@ -150,6 +150,7 @@ public sealed class AppearanceSettings
     public bool ShowCopyButtons { get; set; }
     public bool ReducedMotion { get; set; }
     public bool Monochrome { get; set; }
+    public bool Animations { get; set; } = true;
 
     public static AppearanceSettings CreateDefault() => new();
 
@@ -173,7 +174,8 @@ public sealed class AppearanceSettings
         Icons = Icons,
         ShowCopyButtons = ShowCopyButtons,
         ReducedMotion = ReducedMotion,
-        Monochrome = Monochrome
+        Monochrome = Monochrome,
+        Animations = Animations
     };
 }
 
