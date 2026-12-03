@@ -131,6 +131,8 @@ internal sealed class SettingsForm : Form
         var copies = Check(scroll, "Show a copy button on every bookmark", appearance.ShowCopyButtons, ref y);
         var motion = Check(scroll, "Reduced motion", appearance.ReducedMotion, ref y);
         var animations = Check(scroll, "Animations", appearance.Animations, ref y);
+        var startup = Check(scroll, "Run at Windows startup", StartupService.IsEnabled(), ref y);
+        var tray = Check(scroll, "Minimise to system tray", settings.MinimizeToTray, ref y);
         var layout = Choices(scroll, "Desktop layout", y, "Board", "Sidebar");
         layout.SelectedIndex = settings.Layout == DesktopLayout.Sidebar ? 1 : 0;
         y += 72;
@@ -191,7 +193,9 @@ internal sealed class SettingsForm : Form
             _library.ApplySpaceBackground(_library.Document.ActiveSpaceId, next, plain);
             var current = _library.Document.Settings.Copy();
             current.Layout = layout.SelectedIndex == 1 ? DesktopLayout.Sidebar : DesktopLayout.Main;
+            current.MinimizeToTray = tray.Checked;
             _library.SetSettings(current);
+            StartupService.Set(startup.Checked);
         }
 
         foreach (var box in new ComboBox[] { themeBox, fontBox, density, corners, backgroundDetail, fit, titles, surface, columns, count, width, gap, icons, layout })

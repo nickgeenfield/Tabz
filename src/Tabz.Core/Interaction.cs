@@ -84,6 +84,93 @@ public static class FilePickerPolicy
 /// WinForms raises ContextMenuStrip.Closed before ToolStripMenuItem.Click.
 /// Disposing inside Closed makes the click throw ObjectDisposedException.
 /// </summary>
+public static class SpaceChipMenu
+{
+    public const bool AnchorToParent = true;
+    public static readonly bool RebuildWhileMenuOpen = false;
+
+    public sealed class Session
+    {
+        public bool MenuShown { get; private set; }
+        public bool DisposedDuringShow { get; private set; }
+        public string? Error { get; private set; }
+        public bool RebuiltAfterClose { get; private set; }
+        private bool _open;
+        private bool _pending;
+
+        public void Show()
+        {
+            _open = true;
+            MenuShown = true;
+            if (RebuildWhileMenuOpen)
+            {
+                DisposedDuringShow = true;
+                Error = "ObjectDisposedException";
+            }
+        }
+
+        public void RequestRebuild()
+        {
+            if (_open) _pending = true;
+            else RebuiltAfterClose = true;
+        }
+
+        public void Close()
+        {
+            _open = false;
+            if (!_pending) return;
+            _pending = false;
+            RebuiltAfterClose = true;
+        }
+    }
+}
+
+public interface IStartupStore
+{
+    bool IsRegistered(string name);
+    void Register(string name, string command);
+    void Unregister(string name);
+}
+
+public static class StartupCommands
+{
+    public const string Name = "Tabz";
+
+    public static string Quote(string path) => "\"" + (path ?? "").Replace("\"", "") + "\"";
+
+    public static void Set(IStartupStore store, string path, bool enabled)
+    {
+        if (enabled) store.Register(Name, Quote(path));
+        else store.Unregister(Name);
+    }
+}
+
+public sealed class MemoryStartupStore : IStartupStore
+{
+    private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsRegistered(string name) => _values.ContainsKey(name);
+
+    public void Register(string name, string command) => _values[name] = command;
+
+    public void Unregister(string name) => _values.Remove(name);
+
+    public string? Command(string name) => _values.TryGetValue(name, out var value) ? value : null;
+}
+
+public static class ModeChrome
+{
+    public const string LightTray = "#EDEFF2";
+    public const string LightTrayBorder = "#E0E3E8";
+    public const string LightActive = "#FFFFFF";
+    public const string LightActiveBorder = "#A8AFBA";
+    public const string DarkTray = "#2A2D34";
+    public const string DarkTrayBorder = "#383C46";
+    public const string DarkActive = "#3E434F";
+    public const string DarkActiveBorder = "#7A8496";
+    public const float InactiveOpacity = 0.68f;
+}
+
 public static class MenuSafety
 {
     public const bool DisposeOnClosed = false;

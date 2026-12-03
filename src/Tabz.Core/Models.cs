@@ -193,6 +193,7 @@ public sealed class AppSettings
     public string? DropboxBackupFolder { get; set; }
     public DesktopLayout Layout { get; set; } = DesktopLayout.Main;
     public bool SearchAllSpaces { get; set; }
+    public bool MinimizeToTray { get; set; }
     public int? WindowX { get; set; }
     public int? WindowY { get; set; }
     public int WindowWidth { get; set; } = 1280;
@@ -206,6 +207,7 @@ public sealed class AppSettings
         DropboxBackupFolder = DropboxBackupFolder,
         Layout = Layout,
         SearchAllSpaces = SearchAllSpaces,
+        MinimizeToTray = MinimizeToTray,
         WindowX = WindowX,
         WindowY = WindowY,
         WindowWidth = WindowWidth,

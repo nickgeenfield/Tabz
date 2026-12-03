@@ -32,6 +32,7 @@ internal sealed class SpaceChip : QuietButton
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
+        if (IsDisposed) return;
         if (e.Button == MouseButtons.Right)
             MenuRequested?.Invoke(this, e.Location);
         base.OnMouseUp(e);
@@ -59,6 +60,9 @@ internal sealed class SpaceStrip : Panel
     public event Action<string, string>? MoveGroupToSpace;
 
     private Palette? _theme;
+    private TabzDocument? _document;
+    private bool _menuOpen;
+    private bool _renderPending;
     public int ContentWidth { get; private set; }
     private int _offset;
 
@@ -82,7 +86,21 @@ internal sealed class SpaceStrip : Panel
 
     public void Render(TabzDocument document, Palette theme)
     {
+        _document = document;
         _theme = theme;
+        if (_menuOpen)
+        {
+            _renderPending = true;
+            return;
+        }
+        Rebuild();
+    }
+
+    private void Rebuild()
+    {
+        var document = _document;
+        var theme = _theme;
+        if (document == null || theme == null) return;
         BackColor = theme.Page;
         while (Controls.Count > 0)
         {
@@ -110,10 +128,22 @@ internal sealed class SpaceStrip : Panel
                 IsMainSpace = space.IsMain
             };
             var id = space.Id;
-            chip.Click += (_, _) => SpaceSelected?.Invoke(id);
+            chip.Click += (_, _) => { if (!chip.IsDisposed) SpaceSelected?.Invoke(id); };
             chip.MenuRequested += (sender, point) =>
             {
-                Menus.Space(sender, point, space, theme, () => RenameSpace?.Invoke(id), space.IsMain ? null : () => DeleteSpace?.Invoke(id), () => AddSubgroup?.Invoke());
+                if (sender.IsDisposed || !sender.IsHandleCreated) return;
+                var screen = sender.PointToScreen(point);
+                var spaceId = id;
+                _menuOpen = true;
+                BeginInvoke(() =>
+                {
+                    if (IsDisposed || _theme == null || _document == null) { _menuOpen = false; return; }
+                    var current = _document.Spaces.FirstOrDefault(s => s.Id == spaceId);
+                    if (current == null) { _menuOpen = false; FinishMenu(); return; }
+                    var menu = Menus.BuildSpace(current, _theme, () => RenameSpace?.Invoke(spaceId), current.IsMain ? null : () => DeleteSpace?.Invoke(spaceId), () => AddSubgroup?.Invoke());
+                    menu.Closed += (_, _) => BeginInvoke(new Action(FinishMenu));
+                    menu.Show(this, PointToClient(screen));
+                });
             };
             Controls.Add(chip);
             x += chip.Width + 6;
@@ -132,6 +162,14 @@ internal sealed class SpaceStrip : Panel
         Controls.Add(plus);
         ContentWidth = plus.Right + 8;
         _ = index;
+    }
+
+    private void FinishMenu()
+    {
+        _menuOpen = false;
+        if (!_renderPending) return;
+        _renderPending = false;
+        Rebuild();
     }
 
     protected override void OnDragOver(DragEventArgs e)
@@ -307,6 +345,11 @@ internal sealed class TopBar : Panel
         _bulk.Active = session.Mode == WorkMode.Bulk;
         _lock.Icon = session.Locked ? IconKind.Lock : IconKind.Unlock;
         _lock.Active = session.Locked;
+        foreach (var button in new[] { _view, _edit, _reorder, _bulk, _lock })
+        {
+            button.Bare = true;
+            button.IconOpacity = button.Active ? 1f : ModeChrome.InactiveOpacity;
+        }
         _themeButton.Icon = IconKind.Sun;
         _style.Icon = IconKind.Sliders;
         _search.BackColor = theme.Input;
@@ -385,7 +428,7 @@ internal sealed class TopBar : Panel
             g.DrawImage(AppIcons.Logo, new Rectangle(16, 16, 32, 32));
         else
             Icons.Draw(g, new Rectangle(16, 18, 24, 24), IconKind.Bookmark, theme.Ink, 1.4f);
-        TextRenderer.DrawText(g, "tabz", theme.Strong, new Rectangle(52, 0, 46, Height), theme.Ink, Ui.TextFlags);
+        TextRenderer.DrawText(g, "Tabz", theme.Strong, new Rectangle(52, 0, 56, Height), theme.Ink, Ui.TextFlags);
         var search = _search.Bounds;
         using var box = Geo.Round(new RectangleF(search.X, search.Y, search.Width, search.Height), 16);
         using var border = new Pen(theme.Line);
@@ -398,10 +441,30 @@ internal sealed class TopBar : Panel
             g.DrawImage(searchArt, new Rectangle(search.X + 8, search.Y + 8, 16, 16));
         }
         var modes = Rectangle.Union(_view.Bounds, _lock.Bounds);
-        modes.Inflate(4, 4);
-        using var pill = Geo.Round(modes, 18);
-        using var wash = new SolidBrush(Color.FromArgb(theme.Dark ? 36 : 18, theme.Ink));
-        g.FillPath(wash, pill);
+        modes.Inflate(6, 6);
+        using (var tray = Geo.Round(modes, modes.Height / 2f))
+        using (var fill = new SolidBrush(theme.Dark ? Color.FromArgb(42, 45, 52) : Color.FromArgb(237, 239, 242)))
+        using (var edge = new Pen(theme.Dark ? Color.FromArgb(56, 60, 70) : Color.FromArgb(224, 227, 232)))
+        {
+            g.FillPath(fill, tray);
+            g.DrawPath(edge, tray);
+        }
+        foreach (var button in new[] { _view, _edit, _reorder, _bulk, _lock })
+        {
+            if (!button.Active) continue;
+            var raised = button.Bounds;
+            raised.Inflate(-2, -3);
+            var shadow = raised;
+            shadow.Offset(0, 1);
+            using var shade = Geo.Round(shadow, shadow.Height / 2f);
+            using var shadeBrush = new SolidBrush(theme.Dark ? Color.FromArgb(40, 0, 0, 0) : Color.FromArgb(28, 90, 98, 110));
+            g.FillPath(shadeBrush, shade);
+            using var face = Geo.Round(raised, raised.Height / 2f);
+            using var faceBrush = new SolidBrush(theme.Dark ? Color.FromArgb(62, 67, 79) : Color.White);
+            using var facePen = new Pen(theme.Dark ? Color.FromArgb(122, 132, 150) : Color.FromArgb(168, 175, 186), 1.5f);
+            g.FillPath(faceBrush, face);
+            g.DrawPath(facePen, face);
+        }
     }
 }
 

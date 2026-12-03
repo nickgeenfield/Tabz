@@ -136,8 +136,15 @@ public static class NetscapeBookmarks
         if (!import.Structured)
         {
             var space = Catalog.FindSpace(document, targetSpaceId) ?? document.Spaces.First(s => s.IsMain);
+            space.Folded = false;
             foreach (var group in import.Spaces.SelectMany(s => s.Groups))
                 added += MergeGroup(space, group);
+            foreach (var group in space.Groups)
+            {
+                group.Collapsed = false;
+                foreach (var subgroup in group.Subgroups)
+                    subgroup.Collapsed = false;
+            }
             return added;
         }
 
@@ -172,6 +179,8 @@ public static class NetscapeBookmarks
             group = new Group { Id = Ids.New(), Name = name };
             space.Groups.Add(group);
         }
+        group.Collapsed = false;
+        space.Folded = false;
         foreach (var bookmark in incoming.Bookmarks)
             if (AddBookmark(group.Bookmarks, bookmark)) added++;
         foreach (var subgroup in incoming.Subgroups)
@@ -192,6 +201,7 @@ public static class NetscapeBookmarks
             {
                 dest.DotColor = PaletteColors.NormalizeDot(subgroup.DotColor);
             }
+            dest.Collapsed = false;
             foreach (var bookmark in subgroup.Bookmarks)
                 if (AddBookmark(dest.Bookmarks, bookmark)) added++;
         }
@@ -211,6 +221,7 @@ public static class NetscapeBookmarks
     {
         var draft = new Bookmark
         {
+            Id = Ids.New(),
             Title = string.IsNullOrWhiteSpace(source.Title) ? "Untitled" : source.Title,
             Kind = source.Kind,
             Url = source.Url,
@@ -300,10 +311,11 @@ public static class NetscapeBookmarks
     public static bool IsToolbarContainer(string? name)
     {
         var key = (name ?? "").Trim().ToLowerInvariant();
-        return key is "bookmarks bar" or "bookmarks toolbar" or "favorites bar" or "favourites bar"
+        return key is "bookmarks" or "bookmarks bar" or "bookmarks toolbar"
+            or "favorites" or "favourites" or "favorites bar" or "favourites bar"
             or "favorites toolbar" or "favourites toolbar"
             or "other bookmarks" or "other favorites" or "other favourites"
-            or "bookmarks menu";
+            or "bookmarks menu" or "links" or "unsorted bookmarks" or "mobile bookmarks";
     }
 
     private static void AddRootFolder(ImportedSpace space, RawFolder folder)

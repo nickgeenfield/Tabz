@@ -929,6 +929,7 @@ internal sealed class BoardView : Panel
     }
 
     public void ApplyWheel(int delta) => _surface.ApplyWheel(delta);
+    public void ResetScroll() => _surface.ResetScroll();
 
     private void ShowEmpty(IDesk desk, string? message)
     {
@@ -1226,11 +1227,16 @@ internal static class Menus
 
     public static void Space(Control owner, Point point, Space space, Palette palette, Action rename, Action? delete, Action? subgroup = null)
     {
+        BuildSpace(space, palette, rename, delete, subgroup).Show(owner, point);
+    }
+
+    public static ContextMenuStrip BuildSpace(Space space, Palette palette, Action rename, Action? delete, Action? subgroup = null)
+    {
         var menu = CalmMenu.Create(palette);
         menu.Items.Add(CalmMenu.Item("Rename", rename));
         if (subgroup != null) menu.Items.Add(CalmMenu.Item("New subgroup", subgroup));
         if (!space.IsMain && delete != null)
             menu.Items.Add(CalmMenu.Item("Delete", delete));
-        menu.Show(owner, point);
+        return menu;
     }
 }

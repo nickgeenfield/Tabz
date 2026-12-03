@@ -94,6 +94,8 @@ internal class QuietButton : Control, IButtonControl
     public string Label { get; set; } = "";
     public IconKind Icon { get; set; }
     public string? Art { get; set; }
+    public bool Bare { get; set; }
+    public float IconOpacity { get; set; } = 1f;
     public bool Primary { get; set; }
     private bool _active;
     public bool Active
@@ -173,6 +175,11 @@ internal class QuietButton : Control, IButtonControl
         var theme = Theme;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (Bare)
+        {
+            DrawIcon(g, theme, OpacityInk(theme?.Ink ?? SystemColors.ControlText));
+            return;
+        }
         var page = theme?.Page ?? SystemColors.Control;
         g.Clear(Parent?.BackColor ?? page);
         var fill = page;
@@ -209,9 +216,20 @@ internal class QuietButton : Control, IButtonControl
             if (filled) g.FillPath(brush, path);
             if (filled && !Primary && !Active && !Flat) g.DrawPath(pen, path);
         }
+        DrawIcon(g, theme, OpacityInk(ink));
+    }
+
+    private Color OpacityInk(Color ink)
+    {
+        var alpha = (int)Math.Clamp(IconOpacity * 255f, 0, 255);
+        return Color.FromArgb(alpha, ink);
+    }
+
+    private void DrawIcon(Graphics g, Palette? theme, Color ink)
+    {
         var font = theme?.Ui ?? Font;
         var textWidth = Label.Length == 0 ? 0 : Ui.Measure(Label, font);
-        var icon = Icon == IconKind.None ? 0 : 16;
+        var icon = Icon == IconKind.None && string.IsNullOrEmpty(Art) ? 0 : 20;
         var gap = Label.Length > 0 && icon > 0 ? 6 : 0;
         var total = icon + gap + textWidth;
         var x = AlignLeft ? 12 : Math.Max(8, (Width - total) / 2);

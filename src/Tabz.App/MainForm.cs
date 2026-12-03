@@ -49,7 +49,7 @@ internal sealed class MainForm : Form, IDesk
             Text = "Tabz"
         };
         var trayMenu = new ContextMenuStrip();
-        trayMenu.Items.Add("Show Tabz", null, (_, _) => RestoreFromTray());
+        trayMenu.Items.Add("Open Tabz", null, (_, _) => RestoreFromTray());
         trayMenu.Items.Add("Exit", null, (_, _) => Close());
         _tray.ContextMenuStrip = trayMenu;
         _tray.DoubleClick += (_, _) => RestoreFromTray();
@@ -90,7 +90,15 @@ internal sealed class MainForm : Form, IDesk
         _nav.GroupChosen += id => { _onlyGroup = id; RefreshBoard(); };
         _nav.AddGroup += NewGroup;
         _library.Changed += () => OnLibraryChanged(true);
-        Resize += (_, _) => PlaceChrome();
+        Resize += (_, _) =>
+        {
+            PlaceChrome();
+            if (_ready && WindowState == FormWindowState.Minimized && _library.Document.Settings.MinimizeToTray)
+            {
+                ShowInTaskbar = false;
+                Hide();
+            }
+        };
         ResizeEnd += (_, _) => SaveBounds();
         FormClosing += (_, _) => SaveBounds();
         RefreshBoard();
@@ -798,7 +806,14 @@ internal sealed class MainForm : Form, IDesk
         });
     }
 
-    public void ImportBookmarks() => DataActions.ImportHtml(this, _library, _theme);
+    public void ImportBookmarks()
+    {
+        DataActions.ImportHtml(this, _library, _theme);
+        _query = "";
+        _top.ClearSearch();
+        _board.ResetScroll();
+        RefreshBoard();
+    }
 
     private void ShowDataMenu()
     {
@@ -959,6 +974,7 @@ internal sealed class MainForm : Form, IDesk
 
     private void RestoreFromTray()
     {
+        ShowInTaskbar = true;
         Show();
         WindowState = FormWindowState.Normal;
         Activate();

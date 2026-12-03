@@ -174,8 +174,10 @@ internal sealed class Swatch : Control
             g.FillEllipse(brush, 3, 3, 15, 15);
         }
         if (!Selected) return;
-        using var ring = new Pen(_theme.Ink, 1.4f);
-        g.DrawEllipse(ring, 0.5f, 0.5f, 20, 20);
+        using var gap = new Pen(Parent?.BackColor ?? _theme.Page, 2.2f);
+        g.DrawEllipse(gap, 0.5f, 0.5f, 20, 20);
+        using var ring = new Pen(System.Drawing.Color.Black, 2f);
+        g.DrawEllipse(ring, 0, 0, 21, 21);
     }
 }
 
@@ -641,9 +643,14 @@ internal sealed class GroupEditor : Form
         if (!string.IsNullOrEmpty(existingName)) name.Box.Text = existingName;
         foreach (var color in new[] { "blue", "red", "green", "yellow", "purple", "orange" })
         {
-            var swatch = new Swatch(theme, color) { Width = 22, Height = 22 };
+            var swatch = new Swatch(theme, color) { Width = 22, Height = 22, Selected = string.Equals(color, chosen, StringComparison.OrdinalIgnoreCase) };
             var pick = color;
-            swatch.Click += (_, _) => chosen = pick;
+            swatch.Click += (_, _) =>
+            {
+                chosen = pick;
+                foreach (var item in dots.Controls.OfType<Swatch>())
+                    item.Selected = item.ColorName == pick;
+            };
             dots.Controls.Add(swatch);
         }
         var editing = !string.IsNullOrEmpty(existingName);

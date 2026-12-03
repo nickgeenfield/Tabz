@@ -38,6 +38,8 @@ internal sealed class VirtualSurface : Control
         SetScroll(ScrollMath.Move(_scroll, delta, MaxScroll()));
     }
 
+    public void ResetScroll() => SetScroll(0);
+
     protected override void OnPaintBackground(PaintEventArgs e)
     {
     }
