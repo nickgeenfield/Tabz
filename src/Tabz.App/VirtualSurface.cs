@@ -10,8 +10,11 @@ internal sealed class VirtualSurface : Control
     private VGlyph? _press;
     private Point? _down;
     private bool _dragged;
-    private int _dropY = -1;
     private string? _dropGroup;
+    private string? _spaceTarget;
+    private DropMark? _mark;
+    public Func<Point, string?>? QuerySpace { get; set; }
+    public Action<string?>? HighlightSpace { get; set; }
     private float _hoverMix;
     private string? _hoverKey;
     private int _scroll;
@@ -74,10 +77,11 @@ internal sealed class VirtualSurface : Control
             var hot = _hover != null && _hover.Id == glyph.Id && _hover.Part == glyph.Part;
             PaintGlyph(g, theme, glyph, y, hot ? mix : 0f);
         }
-        if (_dropY >= 0)
+        if (_mark is DropMark mark && string.IsNullOrEmpty(_spaceTarget))
         {
+            var line = mark.Y - _scroll;
             using var pen = new Pen(theme.Ink, 2f);
-            g.DrawLine(pen, 24, _dropY - _scroll, Math.Min(Width - 24, 280), _dropY - _scroll);
+            g.DrawLine(pen, mark.X, line, mark.X + mark.W, line);
         }
     }
 
@@ -95,12 +99,27 @@ internal sealed class VirtualSurface : Control
         if (_down is Point start && e.Button == MouseButtons.Left && !_dragged && _press != null
             && _press.Part is "link" or "group" or "sub"
             && DragMetrics.Passed(e.X - start.X, e.Y - start.Y))
+        {
             _dragged = true;
+            Capture = true;
+            NoteSidebar(true);
+        }
         if (_dragged)
         {
-            var site = VirtualBoard.ResolveDrop(_page.Glyphs, e.X, e.Y + _scroll);
-            _dropGroup = site.GroupId;
-            _dropY = e.Y + _scroll;
+            var screen = PointToScreen(e.Location);
+            var space = _press?.Part == "link" ? QuerySpace?.Invoke(screen) : null;
+            _spaceTarget = space;
+            HighlightSpace?.Invoke(space);
+            if (!string.IsNullOrEmpty(space))
+            {
+                _mark = null;
+            }
+            else
+            {
+                var site = VirtualBoard.ResolveDrop(_page.Glyphs, e.X, e.Y + _scroll);
+                _dropGroup = site.GroupId;
+                _mark = VirtualBoard.DropMarker(_page.Glyphs, e.X, e.Y + _scroll);
+            }
             Invalidate();
         }
         Cursor = _mode?.Desk.Mode == WorkMode.Reorder ? Cursors.SizeAll : Cursors.Hand;
@@ -112,6 +131,7 @@ internal sealed class VirtualSurface : Control
         Focus();
         _down = e.Location;
         _dragged = false;
+        if (e.Button == MouseButtons.Left) Capture = true;
         _press = Hit(e.Location);
         if (_press != null && _mode != null)
             _mode.Desk.Focus(_press.Part == "link" ? _press.Id : _press.Part == "sub" ? _press.Id : _press.GroupId);
@@ -120,6 +140,7 @@ internal sealed class VirtualSurface : Control
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
+        Capture = false;
         if (_mode == null) return;
         var glyph = _press;
         if (e.Button == MouseButtons.Right)
@@ -134,6 +155,10 @@ internal sealed class VirtualSurface : Control
             if (glyph == null) TryEmpty(e.Location);
             else Activate(glyph, e.Location);
         }
+        HighlightSpace?.Invoke(null);
+        NoteSidebar(false);
+        _spaceTarget = null;
+        _mark = null;
         _dragged = false;
         _press = null;
         base.OnMouseUp(e);
@@ -159,21 +184,21 @@ internal sealed class VirtualSurface : Control
         var local = PointToClient(new Point(e.X, e.Y));
         var glyph = Hit(local);
         _dropGroup = glyph?.GroupId;
-        _dropY = glyph?.Y ?? local.Y + _scroll;
+        _mark = VirtualBoard.DropMarker(_page.Glyphs, local.X, local.Y + _scroll);
         Invalidate();
         base.OnDragOver(e);
     }
 
     protected override void OnDragLeave(EventArgs e)
     {
-        _dropY = -1;
+        _mark = null;
         Invalidate();
         base.OnDragLeave(e);
     }
 
     protected override void OnDragDrop(DragEventArgs e)
     {
-        _dropY = -1;
+        _mark = null;
         if (_mode != null && Payload.TryRead(e, out var payload))
         {
             var local = PointToClient(new Point(e.X, e.Y));
@@ -430,14 +455,33 @@ internal sealed class VirtualSurface : Control
     private void CommitDrag(VGlyph source, Point point)
     {
         var desk = _mode!.Desk;
-        var site = VirtualBoard.ResolveDrop(_page.Glyphs, point.X, point.Y + _scroll);
-        if (source.Part == "link" && !string.IsNullOrEmpty(site.GroupId))
-            desk.DropBookmark(source.Id, site.GroupId, site.SubgroupId, site.BookmarkIndex);
-        else if (source.Part == "group")
-            desk.DropGroup(source.Id, site.GroupIndex);
-        else if (source.Part == "sub" && !string.IsNullOrEmpty(site.GroupId))
-            desk.MoveSubgroupTo(source.Id, site.GroupId);
-        _dropY = -1;
+        var space = source.Part == "link" ? QuerySpace?.Invoke(PointToScreen(point)) : null;
+        if (source.Part == "link" && !string.IsNullOrEmpty(space))
+            desk.MoveBookmarkToSpace(source.Id, space);
+        else
+        {
+            var site = VirtualBoard.ResolveDrop(_page.Glyphs, point.X, point.Y + _scroll);
+            if (source.Part == "link" && !string.IsNullOrEmpty(site.GroupId))
+                desk.DropBookmark(source.Id, site.GroupId, site.SubgroupId, site.BookmarkIndex);
+            else if (source.Part == "group")
+                desk.DropGroup(source.Id, site.GroupIndex);
+            else if (source.Part == "sub" && !string.IsNullOrEmpty(site.GroupId))
+                desk.MoveSubgroupTo(source.Id, site.GroupId);
+        }
+        _mark = null;
+        _spaceTarget = null;
+    }
+
+    private void NoteSidebar(bool dragging)
+    {
+        var form = FindForm();
+        if (form == null) return;
+        void Walk(Control control)
+        {
+            if (control is SideSurface side) side.NoteBoardDrag(dragging);
+            foreach (Control child in control.Controls) Walk(child);
+        }
+        Walk(form);
     }
 
     private void OpenMenu(VGlyph? glyph, Point point)
@@ -493,6 +537,7 @@ internal sealed class SideSurface : Control
     private readonly VScrollBar _bar = new() { Dock = DockStyle.Right };
     private IReadOnlyList<SideNav.Row> _rows = Array.Empty<SideNav.Row>();
     private int _scroll;
+    private bool _boardDrag;
     private Palette? _theme;
     public event Action<string>? SpaceChosen;
     public event Action<string?>? GroupChosen;
@@ -518,6 +563,13 @@ internal sealed class SideSurface : Control
         _bar.LargeChange = Math.Max(1, ClientSize.Height);
         _bar.Maximum = max + _bar.LargeChange - 1;
         _scroll = Math.Clamp(_scroll, 0, max);
+        Invalidate();
+    }
+
+    public void NoteBoardDrag(bool active)
+    {
+        if (_boardDrag == active) return;
+        _boardDrag = active;
         Invalidate();
     }
 

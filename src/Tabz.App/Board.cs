@@ -853,6 +853,18 @@ internal sealed class BoardView : Panel
 
     private RenderMode? _mode;
 
+    public Func<Point, string?>? QuerySpace
+    {
+        get => _surface.QuerySpace;
+        set => _surface.QuerySpace = value;
+    }
+
+    public Action<string?>? HighlightSpace
+    {
+        get => _surface.HighlightSpace;
+        set => _surface.HighlightSpace = value;
+    }
+
     public void Render(RenderMode mode)
     {
         _mode = mode;

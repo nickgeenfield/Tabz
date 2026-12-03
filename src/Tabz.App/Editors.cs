@@ -106,6 +106,62 @@ internal static class Prompts
         return (name, selected);
     }
 
+    public static (bool NewSpace, string Name)? AskImport(IWin32Window owner, Palette theme, string currentSpace, string suggestedName)
+    {
+        using var form = new Form
+        {
+            Text = "Import bookmarks",
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            ClientSize = new Size(440, 236),
+            BackColor = theme.Page,
+            Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point),
+            Icon = AppIcons.Icon
+        };
+        var caption = new Label
+        {
+            Text = "Where should these bookmarks go?",
+            AutoSize = false,
+            ForeColor = theme.Ink,
+            Location = new Point(20, 16),
+            Size = new Size(400, 22)
+        };
+        var current = new RadioButton
+        {
+            Text = "Current space (" + currentSpace + ")",
+            Checked = true,
+            AutoSize = true,
+            ForeColor = theme.Ink,
+            Location = new Point(20, 52),
+            BackColor = theme.Page
+        };
+        var fresh = new RadioButton
+        {
+            Text = "New space",
+            AutoSize = true,
+            ForeColor = theme.Ink,
+            Location = new Point(20, 84),
+            BackColor = theme.Page
+        };
+        var field = new TextField(theme, "Space name") { Location = new Point(20, 116), Width = 400 };
+        field.Box.Text = suggestedName;
+        field.Enabled = false;
+        fresh.CheckedChanged += (_, _) => field.Enabled = fresh.Checked;
+        var cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel, Width = 96, Height = 34, Location = new Point(216, 180) };
+        var ok = new QuietButton { Label = "Import", Primary = true, Theme = theme, DialogResult = DialogResult.OK, Width = 96, Height = 34, Location = new Point(322, 180) };
+        form.Controls.AddRange(new Control[] { caption, current, fresh, field, cancel, ok });
+        form.AcceptButton = ok;
+        form.CancelButton = cancel;
+        if (form.ShowDialog(owner) != DialogResult.OK) return null;
+        if (!fresh.Checked) return (false, currentSpace);
+        var name = field.Box.Text.Trim();
+        if (name.Length == 0) name = suggestedName;
+        return (true, name);
+    }
+
     public static void Tell(IWin32Window owner, Palette theme, string message)
     {
         using var form = new Form

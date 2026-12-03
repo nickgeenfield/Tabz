@@ -40,6 +40,8 @@ public static class EmptyActions
 
 public readonly record struct DropSite(string? GroupId, string? SubgroupId, int BookmarkIndex, int GroupIndex);
 
+public readonly record struct DropMark(int X, int Y, int W);
+
 public static class BookmarkClip
 {
     public static Bookmark? Current { get; private set; }
@@ -167,9 +169,9 @@ public static class VirtualBoard
         var width = Math.Max(160, columnWidth);
         var cols = singleColumn ? 1 : Masonry.ColumnCount(viewportWidth, width, gap, pad);
         page.Columns = cols;
-        var slots = Masonry.Place(matched.Count + (showAll ? 1 : 0), singleColumn ? width + pad * 2 : viewportWidth, width, gap, pad);
-        var heights = new int[matched.Count + (showAll ? 1 : 0)];
-        var columns = new List<VGlyph>[matched.Count + (showAll ? 1 : 0)];
+        var count = matched.Count + (showAll ? 1 : 0);
+        var heights = new int[count];
+        var columns = new List<VGlyph>[count];
         for (var i = 0; i < matched.Count; i++)
         {
             columns[i] = Column(matched[i], width, pillHeight, expandAll || !matched[i].Collapsed);
@@ -181,31 +183,21 @@ public static class VirtualBoard
             heights[^1] = 56;
         }
 
-        var rows = (int)Math.Ceiling(heights.Length / (double)cols);
-        var rowHeight = new int[Math.Max(1, rows)];
-        for (var i = 0; i < heights.Length; i++)
-            rowHeight[i / cols] = Math.Max(rowHeight[i / cols], heights[i]);
-        var y = pad;
+        var slots = Masonry.Pack(heights, singleColumn ? width + pad * 2 : viewportWidth, width, gap, pad);
         var bottom = pad;
-        for (var row = 0; row < rows; row++)
+        for (var index = 0; index < columns.Length; index++)
         {
-            for (var col = 0; col < cols; col++)
+            var slot = slots[index];
+            var cursor = slot.Y;
+            foreach (var glyph in columns[index])
             {
-                var index = row * cols + col;
-                if (index >= columns.Length) break;
-                var left = index < slots.Count ? slots[index].X : pad;
-                var cursor = y;
-                foreach (var glyph in columns[index])
-                {
-                    glyph.X = left;
-                    glyph.Y = cursor;
-                    glyph.W = width;
-                    page.Glyphs.Add(glyph);
-                    cursor += glyph.H;
-                }
-                bottom = Math.Max(bottom, cursor);
+                glyph.X = slot.X;
+                glyph.Y = cursor;
+                glyph.W = width;
+                page.Glyphs.Add(glyph);
+                cursor += glyph.H;
             }
-            y += rowHeight[row] + gap;
+            bottom = Math.Max(bottom, cursor);
         }
         page.ContentHeight = ScrollMath.Extent(bottom);
         return page;
@@ -274,6 +266,19 @@ public static class VirtualBoard
             }
         }
         return new DropSite(groupId, subgroup, bookmarkIndex, groupIndex);
+    }
+
+    public static DropMark? DropMarker(IReadOnlyList<VGlyph> glyphs, int x, int y)
+    {
+        var site = ResolveDrop(glyphs, x, y);
+        if (string.IsNullOrEmpty(site.GroupId)) return null;
+        var column = glyphs.Where(g => g.GroupId == site.GroupId || (g.Part == "group" && g.Id == site.GroupId)).ToList();
+        if (column.Count == 0) return null;
+        var left = column.Min(g => g.X);
+        var width = column.Max(g => g.W);
+        var hit = Hit(glyphs, x, y);
+        var lineY = hit?.Part == "link" ? (y > hit.Y + hit.H / 2 ? hit.Bottom : hit.Y) : y;
+        return new DropMark(left + 8, lineY, Math.Max(20, width - 16));
     }
 
     private static List<VGroup> Filter(IReadOnlyList<VGroup> groups, string? query)

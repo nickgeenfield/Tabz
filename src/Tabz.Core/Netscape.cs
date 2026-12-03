@@ -133,18 +133,26 @@ public static class NetscapeBookmarks
     public static int Apply(TabzDocument document, NetscapeImport import, string? targetSpaceId)
     {
         var added = 0;
+        string? landing = null;
+        void Take(Space space, int count)
+        {
+            added += count;
+            if (count > 0 && landing == null) landing = space.Id;
+        }
+
         if (!import.Structured)
         {
             var space = Catalog.FindSpace(document, targetSpaceId) ?? document.Spaces.First(s => s.IsMain);
             space.Folded = false;
             foreach (var group in import.Spaces.SelectMany(s => s.Groups))
-                added += MergeGroup(space, group);
+                Take(space, MergeGroup(space, group));
             foreach (var group in space.Groups)
             {
                 group.Collapsed = false;
                 foreach (var subgroup in group.Subgroups)
                     subgroup.Collapsed = false;
             }
+            if (landing != null) document.ActiveSpaceId = landing;
             return added;
         }
 
@@ -157,8 +165,9 @@ public static class NetscapeBookmarks
                 document.Spaces.Add(space);
             }
             foreach (var group in incoming.Groups)
-                added += MergeGroup(space, group);
+                Take(space, MergeGroup(space, group));
         }
+        if (landing != null) document.ActiveSpaceId = landing;
         return added;
     }
 
@@ -276,14 +285,10 @@ public static class NetscapeBookmarks
         }
 
         var generic = new ImportedSpace();
-        if (root.Links.Count > 0)
-        {
-            var imported = new ImportedGroup { Name = "Imported" };
-            imported.Bookmarks.AddRange(root.Links.Select(ToImported).Where(b => b != null)!);
-            generic.Groups.Add(imported);
-        }
+        var rootLinks = root.Links.Select(ToImported).OfType<ImportedBookmark>().ToList();
         foreach (var folder in root.Folders)
-            AddRootFolder(generic, folder);
+            rootLinks.AddRange(AddRootFolder(generic, folder));
+        MergeLoose(generic, rootLinks);
         if (generic.Groups.Count > 0)
             import.Spaces.Add(generic);
         return import;
@@ -308,29 +313,87 @@ public static class NetscapeBookmarks
         return group;
     }
 
+    public static bool IsBarFolder(string? name)
+    {
+        var key = (name ?? "").Trim().ToLowerInvariant();
+        return key is "bookmarks bar" or "bookmarks toolbar"
+            or "favorites" or "favourites" or "favorites bar" or "favourites bar"
+            or "favorites toolbar" or "favourites toolbar";
+    }
+
     public static bool IsToolbarContainer(string? name)
     {
         var key = (name ?? "").Trim().ToLowerInvariant();
-        return key is "bookmarks" or "bookmarks bar" or "bookmarks toolbar"
-            or "favorites" or "favourites" or "favorites bar" or "favourites bar"
-            or "favorites toolbar" or "favourites toolbar"
-            or "other bookmarks" or "other favorites" or "other favourites"
+        return IsBarFolder(name) || key is "bookmarks" or "other bookmarks" or "other favorites" or "other favourites"
             or "bookmarks menu" or "links" or "unsorted bookmarks" or "mobile bookmarks";
     }
 
-    private static void AddRootFolder(ImportedSpace space, RawFolder folder)
+    private static List<ImportedBookmark> AddRootFolder(ImportedSpace space, RawFolder folder)
     {
+        if (IsBarFolder(folder.Name))
+        {
+            AbsorbBar(space, folder);
+            return new List<ImportedBookmark>();
+        }
         if (!IsToolbarContainer(folder.Name))
         {
             space.Groups.Add(ToGenericGroup(folder));
-            return;
+            return new List<ImportedBookmark>();
         }
 
         var loose = folder.Links.Select(ToImported).OfType<ImportedBookmark>().ToList();
-        if (loose.Count > 0)
-            space.Groups.Add(new ImportedGroup { Name = folder.Name, Bookmarks = loose });
         foreach (var child in folder.Folders)
-            space.Groups.Add(ToGenericGroup(child));
+            loose.AddRange(AddRootFolder(space, child));
+        return loose;
+    }
+
+    private static void AbsorbBar(ImportedSpace space, RawFolder folder)
+    {
+        var links = folder.Links.Select(ToImported).OfType<ImportedBookmark>().ToList();
+        if (links.Count > 0)
+        {
+            var name = string.IsNullOrWhiteSpace(folder.Name) ? ImportNames.BarGroup : folder.Name.Trim();
+            var group = space.Groups.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (group == null)
+            {
+                group = new ImportedGroup { Name = name };
+                space.Groups.Add(group);
+            }
+            group.Bookmarks.AddRange(links);
+        }
+        foreach (var child in folder.Folders)
+        {
+            if (IsBarFolder(child.Name)) AbsorbBar(space, child);
+            else if (IsToolbarContainer(child.Name))
+            {
+                var nested = child.Links.Select(ToImported).OfType<ImportedBookmark>().ToList();
+                if (nested.Count > 0)
+                {
+                    var bar = space.Groups.FirstOrDefault(g => IsBarFolder(g.Name));
+                    if (bar == null)
+                    {
+                        bar = new ImportedGroup { Name = ImportNames.BarGroup };
+                        space.Groups.Insert(0, bar);
+                    }
+                    bar.Bookmarks.AddRange(nested);
+                }
+                foreach (var deep in child.Folders)
+                    space.Groups.Add(ToGenericGroup(deep));
+            }
+            else space.Groups.Add(ToGenericGroup(child));
+        }
+    }
+
+    private static void MergeLoose(ImportedSpace space, List<ImportedBookmark> loose)
+    {
+        if (loose.Count == 0) return;
+        var bar = space.Groups.FirstOrDefault(g => IsBarFolder(g.Name));
+        if (bar == null)
+        {
+            bar = new ImportedGroup { Name = ImportNames.BarGroup };
+            space.Groups.Insert(0, bar);
+        }
+        bar.Bookmarks.InsertRange(0, loose);
     }
 
     private static ImportedGroup ToGenericGroup(RawFolder folder)

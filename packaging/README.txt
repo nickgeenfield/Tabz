@@ -1,4 +1,4 @@
-Tabz 1.0.7 (Build 7)
+Tabz 1.0.8 (Build 8)
 Portable bookmark launchpad for 64-bit Windows. No installer.
 
 Unzip this folder anywhere and run Tabz.exe.
@@ -13,7 +13,7 @@ Search has a clear button. Esc, that button, or a click on empty board space dis
 
 Styling covers system, light, and dark, font size, square or rounded corners, underlined group titles, column spacing, and backgrounds (pastels, gradients, patterns, or an image). Square corners and underlined titles are saved and show on the board and in the sidebar.
 
-The folder button imports browser HTML (with a count before it is applied), exports and imports a JSON backup, opens templates, and can clear the data.
+The folder button imports browser HTML. A browser file asks whether to use the current space or a new space, then reports how many bookmarks were actually added. Tabz's own HTML opens on the space that received them. The same menu exports and imports a JSON backup, opens templates, and can clear the data.
 
 Files and folders open directly. The file picker can choose .url and .lnk shortcuts. Right-click the board, a bookmark, a group, or a space pill for the usual actions.
 

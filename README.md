@@ -1,14 +1,14 @@
 # Tabz
 
-Tabz 1.0.7 (Build 7) is a portable Windows bookmark launchpad. It keeps a calm multi-column board of groups, optional subgroups, and compact link pills, and it runs from a folder with no installer.
+Tabz 1.0.8 (Build 8) is a portable Windows bookmark launchpad. It keeps a calm multi-column board of groups, optional subgroups, and compact link pills, and it runs from a folder with no installer.
 
 Everything lives in one readable `tabz-data.json` file next to `Tabz.exe` (or in a folder you choose). Favicons are cached in `favicons/` beside that file. The window, taskbar, tray, and top-bar mark use the bookmark icon.
 
-The top bar, left to right: the Tabz mark, a sidebar toggle (board or sidebar), collapse/expand all, space pills with a `+` and scroll arrows, inline search, the view / edit / reorder / bulk modes with a lock, theme, styling, import and backup, and a round `+` for new bookmarks, groups, subgroups, and spaces. Active pills use a see-through pastel grey. Square corners and underlined group titles in Styling apply on both layouts and are saved with the board.
+The top bar, left to right: the Tabz mark, a sidebar toggle (board or sidebar), collapse/expand all, space names in one rounded tray with a `+` beside it, inline search, the view / edit / reorder / bulk modes with a lock, theme, styling, import and backup, and a round `+` for new bookmarks, groups, subgroups, and spaces. The selected space and the selected mode sit on a raised pill. Groups pack into masonry columns, so a tall group only lengthens its own column. Square corners and underlined group titles in Styling apply on both layouts and are saved with the board.
 
 ## Run
 
-Unzip `Tabz-Build-7.zip` anywhere on Windows 10 or 11 (64-bit) and start `Tabz.exe`.
+Unzip `Tabz-Build-8.zip` anywhere on Windows 10 or 11 (64-bit) and start `Tabz.exe`.
 
 The first launch can start from a template (Everyday Essentials, Work, or News & Reading). Untick anything you do not want before it is added. The permanent **Main** space cannot be deleted.
 
@@ -20,7 +20,7 @@ The first launch can start from a template (Everyday Essentials, Work, or News &
 - `Alt+Up` / `Alt+Down` reorder the focused space, group, subgroup, or bookmark.
 - `Alt+Left` / `Alt+Right` do the same, and move a bookmark into the previous or next list.
 - `Delete` removes the focused bookmark, subgroup, or group.
-- Drag pills, group headers, subgroup headers, and space chips to reorder them. Drop a group on another space's chip to move it.
+- Drag pills, group headers, and subgroup headers to rearrange them. Drop a bookmark on a space name to move it into that space. Drop a group on another space's name to move the group.
 
 Web links open in the default browser. **Open all** on a group or subgroup launches each web link from Tabz itself, in order. Files and folders open through Windows, with Explorer and Copy path on the right-click menu. Email shortcuts store a recipient, subject, and body and open as `mailto:` links.
 

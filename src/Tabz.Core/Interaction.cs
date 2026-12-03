@@ -169,6 +169,8 @@ public static class ModeChrome
     public const string DarkActive = "#3E434F";
     public const string DarkActiveBorder = "#7A8496";
     public const float InactiveOpacity = 0.68f;
+    public const int ShadowAlpha = 18;
+    public const float ActiveBorderWidth = 1.5f;
 }
 
 public static class MenuSafety

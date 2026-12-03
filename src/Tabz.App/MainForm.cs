@@ -89,6 +89,8 @@ internal sealed class MainForm : Form, IDesk
         _nav.SpaceChosen += id => { _onlyGroup = null; _library.SetActiveSpace(id); RefreshBoard(); };
         _nav.GroupChosen += id => { _onlyGroup = id; RefreshBoard(); };
         _nav.AddGroup += NewGroup;
+        _board.QuerySpace = screen => _top.SpaceAt(screen);
+        _board.HighlightSpace = id => _top.HighlightSpace(id);
         _library.Changed += () => OnLibraryChanged(true);
         Resize += (_, _) =>
         {
@@ -275,6 +277,9 @@ internal sealed class MainForm : Form, IDesk
 
     public void DropBookmark(string bookmarkId, string groupId, string? subgroupId, int index) =>
         Finish(_library.MoveBookmarkTo(bookmarkId, groupId, subgroupId, index));
+
+    public void MoveBookmarkToSpace(string bookmarkId, string spaceId) =>
+        Finish(_library.MoveBookmarkToSpace(bookmarkId, spaceId));
 
     public void DropGroup(string groupId, int index)
     {
@@ -818,7 +823,7 @@ internal sealed class MainForm : Form, IDesk
     private void ShowDataMenu()
     {
         var menu = CalmMenu.Create(_theme);
-        menu.Items.Add(CalmMenu.Item("Import browser HTML", () => DataActions.ImportHtml(this, _library, _theme)));
+        menu.Items.Add(CalmMenu.Item("Import browser HTML", ImportBookmarks));
         menu.Items.Add(CalmMenu.Item("Export HTML", () => DataActions.ExportHtml(this, _library)));
         menu.Items.Add(CalmMenu.Item("Export JSON backup", () => DataActions.ExportJson(this, _library)));
         menu.Items.Add(CalmMenu.Item("Import JSON backup", () => DataActions.MergeJson(this, _library, _theme)));
@@ -835,7 +840,7 @@ internal sealed class MainForm : Form, IDesk
         menu.Items.Add(CalmMenu.Item("New subgroup", CreateSubgroup));
         menu.Items.Add(CalmMenu.Item("New space", AddSpace));
         menu.Items.Add(CalmMenu.Item("Templates", OpenTemplates));
-        menu.Items.Add(CalmMenu.Item("Import", () => DataActions.ImportHtml(this, _library, _theme)));
+        menu.Items.Add(CalmMenu.Item("Import", ImportBookmarks));
         menu.Show(_top, new Point(_top.Width - 180, _top.Height - 8));
     }
 
@@ -1001,13 +1006,20 @@ internal static class DataActions
         if (dialog.ShowDialog(owner) != DialogResult.OK) return;
         var html = File.ReadAllText(dialog.FileName);
         var parsed = NetscapeBookmarks.Parse(html);
-        var groups = parsed.Spaces.Sum(space => space.Groups.Count);
-        var bookmarks = parsed.Spaces.Sum(space => space.Groups.Sum(group =>
-            group.Bookmarks.Count + group.Subgroups.Sum(subgroup => subgroup.Bookmarks.Count)));
-        var preview = bookmarks + " bookmarks in " + groups + " groups.\n\nImport them into the current space?";
-        if (MessageBox.Show(owner, preview, "Import bookmarks", MessageBoxButtons.OKCancel, MessageBoxIcon.None) != DialogResult.OK)
-            return;
-        var op = library.ImportNetscape(html, library.Document.ActiveSpaceId);
+        OpResult op;
+        if (parsed.Structured)
+        {
+            op = library.ImportNetscape(html, null);
+        }
+        else
+        {
+            var current = library.Document.Spaces.FirstOrDefault(s => s.Id == library.Document.ActiveSpaceId)?.Name ?? "Main";
+            var choice = Prompts.AskImport(owner, theme, current, ImportNames.Suggest(dialog.FileName));
+            if (choice == null) return;
+            op = choice.Value.NewSpace
+                ? library.ImportNetscape(html, null, choice.Value.Name)
+                : library.ImportNetscape(html, library.Document.ActiveSpaceId);
+        }
         if (!op.Ok) Prompts.Tell(owner, theme, op.Error ?? "Nothing was imported.");
     }
 

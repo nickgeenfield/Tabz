@@ -33,10 +33,12 @@ public static class ScrollMath
     }
 }
 
-public readonly record struct MasonrySlot(int X, int Column);
+public readonly record struct MasonrySlot(int X, int Column, int Y = 0);
 
 public static class Masonry
 {
+    public const int VerticalGap = 18;
+
     public static int ColumnCount(int viewportWidth, int columnWidth, int gap, int pad)
     {
         var width = Math.Max(1, columnWidth);
@@ -56,6 +58,32 @@ public static class Masonry
         {
             var column = i % cols;
             slots[i] = new MasonrySlot(pad + column * (columnWidth + gap), column);
+        }
+        return slots;
+    }
+
+    public static IReadOnlyList<MasonrySlot> Pack(IReadOnlyList<int> heights, int viewportWidth, int columnWidth, int gap, int pad, int verticalGap = VerticalGap)
+    {
+        var cols = ColumnCount(viewportWidth, columnWidth, gap, pad);
+        var tops = new int[cols];
+        var slots = new MasonrySlot[heights.Count];
+        var vertical = Math.Max(0, verticalGap);
+        for (var i = 0; i < heights.Count; i++)
+        {
+            var column = 0;
+            var best = tops[0];
+            for (var c = 1; c < cols; c++)
+            {
+                if (tops[c] < best)
+                {
+                    best = tops[c];
+                    column = c;
+                }
+            }
+            var y = pad + tops[column];
+            var x = pad + column * (columnWidth + gap);
+            slots[i] = new MasonrySlot(x, column, y);
+            tops[column] += Math.Max(0, heights[i]) + vertical;
         }
         return slots;
     }

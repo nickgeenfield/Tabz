@@ -39,7 +39,7 @@ public class NetscapeTests
         Assert.Equal("The Verge", Assert.Single(tech.Bookmarks).Title);
         var deep = news.Subgroups.Single(s => s.Name == "Tech · Deep");
         Assert.Equal("Ars Technica", Assert.Single(deep.Bookmarks).Title);
-        var imported = main.Groups.Single(g => g.Name == "Imported");
+        var imported = main.Groups.Single(g => g.Name == "Bookmarks bar");
         var att = Assert.Single(imported.Bookmarks);
         Assert.Equal("AT&T", att.Title);
         Assert.Equal("https://example.com/?a=1&b=2", att.Url);

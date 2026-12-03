@@ -634,16 +634,62 @@ public sealed class Library
         return OpResult.Done();
     }
 
-    public OpResult ImportNetscape(string html, string? targetSpaceId)
+    public OpResult ImportNetscape(string html, string? targetSpaceId, string? newSpaceName = null)
     {
         var import = NetscapeBookmarks.Parse(html);
         if (!import.Spaces.Any(s => s.Groups.Count > 0))
             return OpResult.Fail("No bookmarks were found in that file.");
         var added = 0;
-        var changed = Change("Imported bookmarks", () => added = NetscapeBookmarks.Apply(Document, import, targetSpaceId));
+        var changed = Change("Imported bookmarks", () =>
+        {
+            var previous = Document.ActiveSpaceId;
+            string? created = null;
+            if (!import.Structured && !string.IsNullOrWhiteSpace(newSpaceName))
+            {
+                var space = new Space
+                {
+                    Id = Ids.New(),
+                    Name = UniqueSpaceName(Document, newSpaceName),
+                    OwnBackground = false
+                };
+                Document.Spaces.Add(space);
+                created = space.Id;
+                targetSpaceId = space.Id;
+                Document.ActiveSpaceId = space.Id;
+            }
+            added = NetscapeBookmarks.Apply(Document, import, targetSpaceId);
+            if (added == 0 && created != null)
+            {
+                Document.Spaces.RemoveAll(s => s.Id == created);
+                Document.ActiveSpaceId = previous;
+            }
+            if (added > 0)
+                _nextLabel = "Imported " + added + (added == 1 ? " bookmark" : " bookmarks");
+        });
         if (!changed || added == 0) return OpResult.Fail("Those bookmarks are already in Tabz.");
-        var groups = import.Spaces.Sum(space => space.Groups.Count);
-        LastActionLabel = "Imported " + added + " bookmarks into " + groups + " groups";
+        return OpResult.Done();
+    }
+
+    public OpResult MoveBookmarkToSpace(string bookmarkId, string spaceId)
+    {
+        var hit = Catalog.FindBookmark(Document, bookmarkId);
+        if (hit == null) return OpResult.Fail("That bookmark is no longer there.");
+        var space = Catalog.FindSpace(Document, spaceId);
+        if (space == null) return OpResult.Fail("That space is no longer there.");
+        if (hit.Value.Space.Id == space.Id) return OpResult.Nope();
+        var title = hit.Value.Bookmark.Title;
+        var label = "Moved \"" + title + "\" to " + space.Name;
+        var changed = Change(label, () =>
+        {
+            var dest = space.Groups.FirstOrDefault();
+            if (dest == null)
+            {
+                dest = new Group { Id = Ids.New(), Name = "General" };
+                space.Groups.Add(dest);
+            }
+            Arrange.MoveBookmark(Document, bookmarkId, dest.Id, null, int.MaxValue);
+        });
+        if (!changed) return OpResult.Nope();
         return OpResult.Done();
     }
 
@@ -701,10 +747,27 @@ public sealed class Library
         return (bookmarkCount, groupCount);
     }
 
+    private string? _nextLabel;
+
+    private static string UniqueSpaceName(TabzDocument document, string name)
+    {
+        var trimmed = CleanName(name);
+        if (trimmed.Length == 0) trimmed = "Imported";
+        if (document.Spaces.All(s => !s.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase))) return trimmed;
+        for (var n = 2; n < 100; n++)
+        {
+            var candidate = trimmed + " " + n;
+            if (candidate.Length > 80) candidate = candidate[..80];
+            if (document.Spaces.All(s => !s.Name.Equals(candidate, StringComparison.OrdinalIgnoreCase))) return candidate;
+        }
+        return trimmed;
+    }
+
     private bool Change(string label, Action body)
     {
         var backup = DocumentJson.Clone(Document);
         var before = Snapshot();
+        _nextLabel = null;
         try
         {
             body();
@@ -713,10 +776,12 @@ public sealed class Library
             if (before == after)
             {
                 LastActionLabel = null;
+                _nextLabel = null;
                 return false;
             }
             _history.Push(label, before);
-            LastActionLabel = label;
+            LastActionLabel = _nextLabel ?? label;
+            _nextLabel = null;
             Persist();
             Changed?.Invoke();
             return true;
@@ -725,6 +790,7 @@ public sealed class Library
         {
             Document = backup;
             LastActionLabel = null;
+            _nextLabel = null;
             throw;
         }
     }
