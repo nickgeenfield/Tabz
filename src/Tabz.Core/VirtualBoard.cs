@@ -371,9 +371,10 @@ public static class SideNav
         public int H { get; set; } = 34;
         public bool Active { get; set; }
         public string Color { get; set; } = "";
+        public bool Collapsed { get; set; }
     }
 
-    public static IReadOnlyList<Row> Compose(IReadOnlyList<(string Id, string Name)> spaces, string activeSpace, IReadOnlyList<(string Id, string Name, string Color)> groups, string? selectedGroup)
+    public static IReadOnlyList<Row> Compose(IReadOnlyList<(string Id, string Name)> spaces, string activeSpace, IReadOnlyList<(string Id, string Name, string Color, bool Collapsed)> groups, string? selectedGroup)
     {
         var rows = new List<Row>();
         var y = 16;
@@ -391,7 +392,7 @@ public static class SideNav
         y += 36;
         foreach (var group in groups)
         {
-            rows.Add(new Row { Part = "group", Id = group.Id, Text = group.Name, Y = y, Active = group.Id == selectedGroup, Color = group.Color });
+            rows.Add(new Row { Part = "group", Id = group.Id, Text = group.Name, Y = y, Active = group.Id == selectedGroup, Color = group.Color, Collapsed = group.Collapsed });
             y += 36;
         }
         rows.Add(new Row { Part = "add", Text = "New group", Y = y + 6 });

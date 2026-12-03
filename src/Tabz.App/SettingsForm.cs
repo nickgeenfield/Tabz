@@ -16,12 +16,15 @@ internal sealed class SettingsForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowInTaskbar = false;
-        ClientSize = new Size(760, 680);
+        ClientSize = new Size(1040, 740);
+        MinimumSize = new Size(960, 640);
         BackColor = theme.Page;
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
         AppIcons.Apply(this);
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = theme.Page };
+        var scroll = new Panel { AutoScroll = true, BackColor = theme.Page };
+        var about = new AboutCard(theme);
         Controls.Add(scroll);
+        Controls.Add(about);
         var y = 16;
         var appearance = library.Document.Appearance;
         var settings = library.Document.Settings;
@@ -225,6 +228,9 @@ internal sealed class SettingsForm : Form
         mono.CheckedChanged += (_, _) => PushAppearance();
         copies.CheckedChanged += (_, _) => PushAppearance();
         motion.CheckedChanged += (_, _) => PushAppearance();
+        animations.CheckedChanged += (_, _) => PushAppearance();
+        startup.CheckedChanged += (_, _) => PushAppearance();
+        tray.CheckedChanged += (_, _) => PushAppearance();
 
         y = Header(scroll, "Dropbox backup", y);
         var backup = Check(scroll, "Mirror tabz-data.json into Dropbox on every save", settings.DropboxBackupEnabled, ref y);
@@ -338,10 +344,18 @@ internal sealed class SettingsForm : Form
         scroll.Controls.Add(status);
         scroll.AutoScrollMinSize = new Size(0, y + 80);
         var close = new QuietButton { Label = "Close", Primary = true, Theme = theme, DialogResult = DialogResult.OK, Width = 100, Height = 34 };
-        close.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-        close.Location = new Point(ClientSize.Width - 124, ClientSize.Height - 50);
         Controls.Add(close);
-        close.BringToFront();
+        void PlaceChrome()
+        {
+            var plan = AboutPlacement.Measure(Math.Max(1f, DeviceDpi / 96f), ClientSize.Width, ClientSize.Height);
+            scroll.SetBounds(plan.Scroll.X, plan.Scroll.Y, plan.Scroll.Width, plan.Scroll.Height);
+            about.SetBounds(plan.Card.X, plan.Card.Y, plan.Card.Width, plan.Card.Height);
+            close.SetBounds(plan.Close.X, plan.Close.Y, plan.Close.Width, plan.Close.Height);
+            about.BringToFront();
+            close.BringToFront();
+        }
+        Resize += (_, _) => PlaceChrome();
+        PlaceChrome();
         CancelButton = close;
         AcceptButton = close;
         _binding = false;
@@ -394,6 +408,38 @@ internal sealed class SettingsForm : Form
         parent.Controls.Add(box);
         y += 28;
         return box;
+    }
+
+    private sealed class AboutCard : Control
+    {
+        private readonly Palette _theme;
+
+        public AboutCard(Palette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            BackColor = theme.Page;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            g.Clear(_theme.Page);
+            var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
+            using var path = Geo.Round(rect, 16);
+            using var fill = new SolidBrush(_theme.Dark ? Color.FromArgb(32, 34, 40) : _theme.Pill);
+            using var pen = new Pen(_theme.Line);
+            g.FillPath(fill, path);
+            g.DrawPath(pen, path);
+            if (AppIcons.Logo != null)
+                g.DrawImage(AppIcons.Logo, new Rectangle(18, 18, 40, 40));
+            TextRenderer.DrawText(g, AboutCopy.Name, _theme.Strong, new Rectangle(68, 16, Width - 84, 28), _theme.Ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, AboutCopy.Summary, _theme.Small, new Rectangle(18, 70, Width - 36, 44), _theme.Muted, TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, AboutCopy.Copyright, _theme.Small, new Rectangle(18, Height - 62, Width - 36, 20), _theme.Ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, AboutCopy.VersionLine, _theme.Small, new Rectangle(18, Height - 38, Width - 36, 20), _theme.Faint, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
     }
 
     private int Buttons(Panel parent, int y, Palette theme, params (string Label, Action Click)[] items)

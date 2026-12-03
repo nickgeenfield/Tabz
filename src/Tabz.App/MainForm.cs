@@ -281,6 +281,9 @@ internal sealed class MainForm : Form, IDesk
     public void MoveBookmarkToSpace(string bookmarkId, string spaceId) =>
         Finish(_library.MoveBookmarkToSpace(bookmarkId, spaceId));
 
+    public void MoveGroupOntoSpace(string groupId, string spaceId) =>
+        Finish(_library.MoveGroupToSpace(groupId, spaceId, int.MaxValue));
+
     public void DropGroup(string groupId, int index)
     {
         var hit = Catalog.FindGroup(_library.Document, groupId);

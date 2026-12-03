@@ -32,6 +32,7 @@ internal interface IDesk
     void Focus(string id);
     void DropBookmark(string bookmarkId, string groupId, string? subgroupId, int index);
     void MoveBookmarkToSpace(string bookmarkId, string spaceId);
+    void MoveGroupOntoSpace(string groupId, string spaceId);
     void DropGroup(string groupId, int index);
     void DropSubgroup(string subgroupId, int index);
     void MoveBookmarkToGroup(string bookmarkId, string groupId);

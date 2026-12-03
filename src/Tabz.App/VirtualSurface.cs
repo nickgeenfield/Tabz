@@ -107,7 +107,7 @@ internal sealed class VirtualSurface : Control
         if (_dragged)
         {
             var screen = PointToScreen(e.Location);
-            var space = _press?.Part == "link" ? QuerySpace?.Invoke(screen) : null;
+            var space = SpaceUnderPointer(screen);
             _spaceTarget = space;
             HighlightSpace?.Invoke(space);
             if (!string.IsNullOrEmpty(space))
@@ -328,7 +328,8 @@ internal sealed class VirtualSurface : Control
             g.DrawPath(pen, path);
             var bookmark = FindBookmark(glyph.Id);
             var icon = new Rectangle(rect.X + 8, rect.Y + (rect.Height - 16) / 2, 16, 16);
-            var favicon = bookmark == null ? null : _mode.Desk.PeekFavicon(bookmark.Url);
+            var mode = _mode.Desk.Appearance.Icons;
+            var favicon = bookmark != null && BookmarkIcons.DrawFavicon(mode) ? _mode.Desk.PeekFavicon(bookmark.Url) : null;
             if (favicon != null) g.DrawImage(favicon, icon);
             else if (bookmark != null) Icons.Draw(g, icon, Icons.For(bookmark), theme.Muted, 1.4f);
             var copy = hot > 0.4f || (_mode.Desk.Appearance.ShowCopyButtons);
@@ -339,7 +340,7 @@ internal sealed class VirtualSurface : Control
                 if (art != null) g.DrawImage(art, box);
             }
             TextRenderer.DrawText(g, glyph.Text, theme.Ui, new Rectangle(icon.Right + 8, rect.Y, Math.Max(8, rect.Width - 56), rect.Height), theme.Ink, Ui.TextFlags);
-            if (bookmark != null && favicon == null && _mode.Desk.Appearance.Icons == IconMode.Favicons && bookmark.Kind == BookmarkKind.Web)
+            if (bookmark != null && favicon == null && BookmarkIcons.FetchFavicon(mode, bookmark.Kind))
                 _mode.Desk.WantFavicon(bookmark.Url, this, _ => { });
             return;
         }
@@ -353,24 +354,24 @@ internal sealed class VirtualSurface : Control
             var collapsed = glyph.Part == "group"
                 ? FindGroup(glyph.Id)?.Collapsed == true
                 : FindSub(glyph.Id)?.Collapsed == true;
-            if (glyph.Part == "sub" && !string.IsNullOrEmpty(glyph.Detail))
+            var scale = Math.Max(1f, DeviceDpi / 96f);
+            var marks = GroupHeaderLayout.Measure(scale, rect.X + 2, rect.Y, rect.Width - 4, rect.Height, glyph.Part == "group" && GroupHeaderLayout.ShowsDot(glyph.Detail));
+            if (glyph.Part == "group")
+            {
+                Icons.Draw(g, new Rectangle(marks.Chevron.X, marks.Chevron.Y, marks.Chevron.Width, marks.Chevron.Height), collapsed ? IconKind.ChevronRight : IconKind.ChevronUp, theme.Faint, 1.6f);
+                if (marks.ShowDot)
+                {
+                    using var dot = new SolidBrush(theme.Dot(glyph.Detail));
+                    g.FillEllipse(dot, marks.Dot.X, marks.Dot.Y, marks.Dot.Width, marks.Dot.Height);
+                }
+            }
+            else if (!string.IsNullOrEmpty(glyph.Detail))
             {
                 using var dot = new SolidBrush(theme.Dot(glyph.Detail));
                 g.FillEllipse(dot, rect.X + 8, rect.Y + (rect.Height - 8) / 2, 8, 8);
             }
-            var textX = rect.X + 22;
-            if (glyph.Part == "group" && !string.IsNullOrEmpty(glyph.Detail))
-            {
-                using var dot = new SolidBrush(theme.Dot(glyph.Detail));
-                g.FillEllipse(dot, rect.X + 4, rect.Y + (rect.Height - 8) / 2, 8, 8);
-                textX = rect.X + 18;
-            }
-            if (glyph.Part == "group")
-            {
-                var art = ToolbarArt.Get(collapsed ? "expand_all" : "collapse_all", theme.Dark);
-                if (art != null) g.DrawImage(art, new Rectangle(rect.X + 2, rect.Y + (rect.Height - 16) / 2, 16, 16));
-            }
-            TextRenderer.DrawText(g, glyph.Text, glyph.Part == "group" ? theme.Strong : theme.Small, new Rectangle(textX, rect.Y, rect.Width - 40, rect.Height), theme.Ink, Ui.TextFlags);
+            var textX = glyph.Part == "group" ? marks.Title.X : rect.X + 22;
+            TextRenderer.DrawText(g, glyph.Text, glyph.Part == "group" ? theme.Strong : theme.Small, new Rectangle(textX, rect.Y, Math.Max(8, rect.Right - textX), rect.Height), theme.Ink, Ui.TextFlags);
             if (theme.TitleStyle == GroupTitleStyle.Underlined && glyph.Part == "group")
             {
                 var underline = Math.Min(rect.Width - 30, Ui.Measure(glyph.Text, theme.Strong) + 4);
@@ -455,9 +456,11 @@ internal sealed class VirtualSurface : Control
     private void CommitDrag(VGlyph source, Point point)
     {
         var desk = _mode!.Desk;
-        var space = source.Part == "link" ? QuerySpace?.Invoke(PointToScreen(point)) : null;
-        if (source.Part == "link" && !string.IsNullOrEmpty(space))
+        var space = SpaceUnderPointer(PointToScreen(point));
+        if (!string.IsNullOrEmpty(space) && source.Part == "link")
             desk.MoveBookmarkToSpace(source.Id, space);
+        else if (!string.IsNullOrEmpty(space) && source.Part == "group")
+            desk.MoveGroupOntoSpace(source.Id, space);
         else
         {
             var site = VirtualBoard.ResolveDrop(_page.Glyphs, point.X, point.Y + _scroll);
@@ -470,6 +473,14 @@ internal sealed class VirtualSurface : Control
         }
         _mark = null;
         _spaceTarget = null;
+    }
+
+    private string? SpaceUnderPointer(Point screen)
+    {
+        if (_press?.Part is not ("link" or "group")) return null;
+        var space = QuerySpace?.Invoke(screen);
+        if (string.IsNullOrEmpty(space) || space == _mode?.SpaceId) return null;
+        return space;
     }
 
     private void NoteSidebar(bool dragging)
@@ -556,7 +567,7 @@ internal sealed class SideSurface : Control
         _theme = theme;
         BackColor = theme.Page;
         var space = document.Spaces.FirstOrDefault(s => s.Id == spaceId);
-        var groups = space?.Groups.Select(g => (g.Id, g.Name, g.Color)).ToList() ?? new List<(string, string, string)>();
+        var groups = space?.Groups.Select(g => (g.Id, g.Name, g.Color, g.Collapsed)).ToList() ?? new List<(string, string, string, bool)>();
         _rows = SideNav.Compose(document.Spaces.Select(s => (s.Id, s.Name)).ToList(), spaceId, groups, groupId);
         var max = ScrollMath.Max(SideNav.Height(_rows), Math.Max(1, ClientSize.Height));
         _bar.Visible = max > 0;
@@ -600,13 +611,19 @@ internal sealed class SideSurface : Control
                 g.FillPath(fill, path);
             }
             var face = row.Part == "label" ? label : font;
-            var color = row.Part == "label" ? Color.FromArgb(140, 140, 146) : Color.FromArgb(31, 35, 40);
+            var color = row.Part == "label" ? Color.FromArgb(140, 140, 146) : (_theme?.Ink ?? Color.FromArgb(31, 35, 40));
             var textRect = rect;
-            if (!string.IsNullOrEmpty(row.Color))
+            if (row.Part == "group")
             {
-                using var dot = new SolidBrush(_theme?.Dot(row.Color) ?? Color.FromArgb(59, 130, 246));
-                g.FillEllipse(dot, rect.X + 4, rect.Y + (rect.Height - 8) / 2, 8, 8);
-                textRect = new Rectangle(rect.X + 16, rect.Y, rect.Width - 16, rect.Height);
+                var scale = Math.Max(1f, DeviceDpi / 96f);
+                var marks = GroupHeaderLayout.Measure(scale, rect.X, rect.Y, rect.Width, rect.Height, GroupHeaderLayout.ShowsDot(row.Color));
+                Icons.Draw(g, new Rectangle(marks.Chevron.X, marks.Chevron.Y, marks.Chevron.Width, marks.Chevron.Height), row.Collapsed ? IconKind.ChevronRight : IconKind.ChevronUp, _theme?.Faint ?? Color.Gray, 1.6f);
+                if (marks.ShowDot)
+                {
+                    using var dot = new SolidBrush(_theme?.Dot(row.Color) ?? Color.FromArgb(59, 130, 246));
+                    g.FillEllipse(dot, marks.Dot.X, marks.Dot.Y, marks.Dot.Width, marks.Dot.Height);
+                }
+                textRect = new Rectangle(marks.Title.X, marks.Title.Y, marks.Title.Width, marks.Title.Height);
             }
             TextRenderer.DrawText(g, row.Text, face, textRect, color, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }

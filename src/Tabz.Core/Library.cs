@@ -221,9 +221,15 @@ public sealed class Library
 
     public OpResult MoveGroupToSpace(string groupId, string spaceId, int index)
     {
-        if (Catalog.FindGroup(Document, groupId) == null) return OpResult.Fail("That group is no longer there.");
-        if (Catalog.FindSpace(Document, spaceId) == null) return OpResult.Fail("Choose a space first.");
-        Change("Moved group", () => Arrange.MoveGroup(Document, groupId, spaceId, index));
+        var hit = Catalog.FindGroup(Document, groupId);
+        if (hit == null) return OpResult.Fail("That group is no longer there.");
+        var space = Catalog.FindSpace(Document, spaceId);
+        if (space == null) return OpResult.Fail("Choose a space first.");
+        var label = hit.Value.Space.Id == space.Id
+            ? "Moved group"
+            : "Moved group \"" + hit.Value.Group.Name + "\" to " + space.Name;
+        var changed = Change(label, () => Arrange.MoveGroup(Document, groupId, spaceId, index));
+        if (!changed) return OpResult.Nope();
         return OpResult.Done();
     }
 

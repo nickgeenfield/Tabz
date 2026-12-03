@@ -149,10 +149,11 @@ internal sealed class PillControl : Control
         g.DrawPath(pen, path);
         var icon = theme.IconSize;
         var iconRect = new Rectangle(8, (Height - icon) / 2, icon, icon);
-        if (Favicon != null && _desk.Appearance.Icons == IconMode.Favicons)
+        var favicon = BookmarkIcons.DrawFavicon(_desk.Appearance.Icons) ? Favicon : null;
+        if (favicon != null)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(Favicon, iconRect);
+            g.DrawImage(favicon, iconRect);
         }
         else Icons.Draw(g, iconRect, Icons.For(_bookmark), theme.Muted, 1.2f);
         var right = Width - 10;
@@ -637,7 +638,7 @@ internal sealed class GroupColumn : Panel
     private PillControl MakePill(Bookmark bookmark)
     {
         var pill = new PillControl(_desk, bookmark);
-        if (_desk.Appearance.Icons == IconMode.Favicons && bookmark.Kind == BookmarkKind.Web)
+        if (BookmarkIcons.FetchFavicon(_desk.Appearance.Icons, bookmark.Kind))
         {
             _desk.WantFavicon(bookmark.Url, pill, image =>
             {

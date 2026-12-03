@@ -113,6 +113,90 @@ public readonly record struct Box(int X, int Y, int Width, int Height)
     }
 }
 
+public readonly record struct HeaderChrome(Box Chevron, Box Dot, Box Title, bool ShowDot);
+
+public static class GroupHeaderLayout
+{
+    public static bool ShowsDot(string? color)
+    {
+        var key = (color ?? "").Trim();
+        return key.Length > 0
+            && !key.Equals("neutral", StringComparison.OrdinalIgnoreCase)
+            && !key.Equals("none", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static HeaderChrome Measure(float scale, int x, int y, int width, int height, bool showDot)
+    {
+        var factor = scale < 1f ? 1f : scale;
+        int S(int value) => Math.Max(1, (int)Math.Round(value * factor));
+        var chevronSize = S(14);
+        var chevron = new Box(x, y + Math.Max(0, (height - chevronSize) / 2), chevronSize, chevronSize);
+        var gap = S(6);
+        var dot = new Box(chevron.Right + gap, y, 0, 0);
+        var textLeft = chevron.Right + gap;
+        if (showDot)
+        {
+            var diameter = S(9);
+            dot = new Box(chevron.Right + gap, y + Math.Max(0, (height - diameter) / 2), diameter, diameter);
+            textLeft = dot.Right + gap;
+        }
+        var title = new Box(textLeft, y, Math.Max(1, width - (textLeft - x)), Math.Max(1, height));
+        return new HeaderChrome(chevron, dot, title, showDot);
+    }
+
+    public static bool Intersects(Box a, Box b)
+    {
+        if (a.Width <= 0 || a.Height <= 0 || b.Width <= 0 || b.Height <= 0) return false;
+        return a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
+    }
+}
+
+public readonly record struct AboutChrome(Box Scroll, Box Card, Box Close);
+
+public static class AboutPlacement
+{
+    public static AboutChrome Measure(float scale, int clientWidth, int clientHeight)
+    {
+        var factor = scale < 1f ? 1f : scale;
+        int S(int value) => Math.Max(1, (int)Math.Round(value * factor));
+        var margin = S(16);
+        var cardW = S(268);
+        var cardH = S(196);
+        var card = new Box(Math.Max(margin, clientWidth - margin - cardW), margin, cardW, cardH);
+        var closeW = S(100);
+        var closeH = S(34);
+        var scroll = new Box(0, 0, Math.Max(S(320), card.Left - S(12)), Math.Max(S(200), clientHeight));
+        var close = new Box(Math.Max(margin, scroll.Right - margin - closeW), Math.Max(margin, clientHeight - margin - closeH), closeW, closeH);
+        return new AboutChrome(scroll, card, close);
+    }
+}
+
+public static class AboutCopy
+{
+    public const string Name = "Tabz";
+    public const string Summary = "Portable desktop bookmark launchpad for Windows.";
+    public const string Copyright = "© 2026 N E Greenfield";
+    public const string VersionLine = "Version 1.0";
+    public const string InformationalVersion = "1.0";
+    public const string AssemblyVersion = "1.0.0.0";
+}
+
+public static class BookmarkIcons
+{
+    public static bool DrawFavicon(IconMode mode) => mode == IconMode.Favicons;
+
+    public static bool FetchFavicon(IconMode mode, BookmarkKind kind) =>
+        mode == IconMode.Favicons && kind == BookmarkKind.Web;
+
+    public static string Glyph(BookmarkKind kind) => kind switch
+    {
+        BookmarkKind.File => "file",
+        BookmarkKind.Folder => "folder",
+        BookmarkKind.Email => "email",
+        _ => "web"
+    };
+}
+
 public readonly record struct DialogSlot(string Name, Box Bounds);
 
 public static class BookmarkDialogLayout
