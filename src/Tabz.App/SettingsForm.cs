@@ -18,10 +18,10 @@ internal sealed class SettingsForm : Form
         ShowInTaskbar = false;
         ClientSize = new Size(1040, 740);
         MinimumSize = new Size(960, 640);
-        BackColor = theme.Page;
+        BackColor = SettingsPaint.Panel(theme.Dark);
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
         AppIcons.Apply(this);
-        var scroll = new Panel { AutoScroll = true, BackColor = theme.Page };
+        var scroll = new Panel { AutoScroll = true, BackColor = SettingsPaint.Panel(theme.Dark) };
         var about = new AboutCard(theme);
         Controls.Add(scroll);
         Controls.Add(about);
@@ -33,7 +33,7 @@ internal sealed class SettingsForm : Form
         var themeBox = Choices(scroll, "Theme", y, "System", "Light", "Dark");
         themeBox.SelectedIndex = appearance.Theme switch { ThemeMode.Light => 1, ThemeMode.Dark => 2, _ => 0 };
         y += 64;
-        var fontBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 24, Location = new Point(24, y + 20), Width = 320 };
+        var fontBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 24, Location = new Point(SettingsCards.Padding, y + 20), Width = 320, BackColor = SettingsPaint.Field(theme.Dark), ForeColor = theme.Ink, Tag = "field" };
         foreach (var font in FontChoices.All) fontBox.Items.Add(font);
         fontBox.DrawItem += (_, e) =>
         {
@@ -44,8 +44,8 @@ internal sealed class SettingsForm : Form
             TextRenderer.DrawText(e.Graphics, choice.Label + "  ·  " + choice.Category, face, e.Bounds, theme.Ink, Ui.TextFlags);
         };
         fontBox.SelectedIndex = Math.Max(0, FontChoices.All.ToList().FindIndex(f => f.Id == appearance.FontId));
-        scroll.Controls.Add(Caption(theme, "Font", 24, y));
-        scroll.Controls.Add(fontBox);
+        Host.Controls.Add(Caption(theme, "Font", 24, y));
+        Host.Controls.Add(fontBox);
         y += 64;
         y = Header(scroll, "Bookmarks", y, "bookmarks");
         var density = Choices(scroll, "Font size", y, "Compact", "Default", "Comfortable");
@@ -59,9 +59,9 @@ internal sealed class SettingsForm : Form
             : !string.IsNullOrEmpty(appearance.GradientPreset) ? 2
             : !string.IsNullOrEmpty(appearance.BackgroundPreset) ? 1 : 0;
         y += 64;
-        scroll.Controls.Add(Caption(_theme, "Background choice", 24, y));
-        var backgroundDetail = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(24, y + 20), Width = 320 };
-        scroll.Controls.Add(backgroundDetail);
+        Host.Controls.Add(Caption(_theme, "Background choice", 24, y));
+        var backgroundDetail = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(SettingsCards.Padding, y + 20), Width = 320, BackColor = SettingsPaint.Field(theme.Dark), ForeColor = theme.Ink, Tag = "field" };
+        Host.Controls.Add(backgroundDetail);
         y += 64;
         var fit = Choices(scroll, "Image fit", y, "Cover", "Fill", "Center", "Tile");
         fit.SelectedIndex = (int)appearance.ImageFit;
@@ -69,8 +69,8 @@ internal sealed class SettingsForm : Form
         var imagePath = appearance.BackgroundImagePath;
         var browseImage = new QuietButton { Label = "Pick image", Theme = theme, Width = 120, Height = 34, Location = new Point(24, y) };
         var clearImage = new QuietButton { Label = "Clear image", Theme = theme, Width = 120, Height = 34, Location = new Point(156, y) };
-        scroll.Controls.Add(browseImage);
-        scroll.Controls.Add(clearImage);
+        Host.Controls.Add(browseImage);
+        Host.Controls.Add(clearImage);
         y += 48;
         var fillingDetail = false;
         void FillDetail()
@@ -127,6 +127,10 @@ internal sealed class SettingsForm : Form
         var gap = Choices(scroll, "Column spacing", y, "8  Tight", "12", "16  Default", "20", "28", "40", "56  Wide");
         gap.SelectedIndex = Math.Max(0, Array.FindIndex(gaps, value => value == gaps.OrderBy(item => Math.Abs(item - appearance.ColumnGap)).First()));
         y += 64;
+        var rowGaps = RowMetrics.Options;
+        var rowGap = Choices(scroll, "Row spacing", y, "4  Default", "8", "12", "16", "20", "28", "40", "56  Wide");
+        rowGap.SelectedIndex = Math.Max(0, Array.FindIndex(rowGaps, value => value == rowGaps.OrderBy(item => Math.Abs(item - appearance.RowGap)).First()));
+        y += 64;
         var icons = Choices(scroll, "Icons", y, "Favicons", "Glyphs");
         icons.SelectedIndex = appearance.Icons == IconMode.Glyphs ? 1 : 0;
         y += 64;
@@ -151,6 +155,7 @@ internal sealed class SettingsForm : Form
             next.Corners = corners.SelectedIndex == 1 ? CornerStyle.Square : CornerStyle.Rounded;
             next.ImageFit = (ImageFit)Math.Max(0, fit.SelectedIndex);
             next.ColumnGap = gaps[Math.Max(0, gap.SelectedIndex)];
+            next.RowGap = rowGaps[Math.Max(0, rowGap.SelectedIndex)];
             next.BackgroundPreset = null;
             next.GradientPreset = null;
             next.BackgroundImagePath = null;
@@ -202,7 +207,7 @@ internal sealed class SettingsForm : Form
             StartupService.Set(startup.Checked);
         }
 
-        foreach (var box in new ComboBox[] { themeBox, fontBox, density, corners, backgroundDetail, fit, titles, surface, columns, count, width, gap, icons, layout })
+        foreach (var box in new ComboBox[] { themeBox, fontBox, density, corners, backgroundDetail, fit, titles, surface, columns, count, width, gap, rowGap, icons, layout })
             box.SelectedIndexChanged += (_, _) => { if (!fillingDetail) PushAppearance(); };
         backgroundMode.SelectedIndexChanged += (_, _) =>
         {
@@ -235,14 +240,14 @@ internal sealed class SettingsForm : Form
 
         y = Header(scroll, "Dropbox backup", y, "backup");
         var backup = Check(scroll, "Mirror tabz-data.json into Dropbox on every save", settings.DropboxBackupEnabled, ref y);
-        var folder = new TextField(theme, @"D:\Dropbox\Tabz") { Location = new Point(24, y), Width = 520 };
+        var folder = new TextField(theme, @"D:\Dropbox\Tabz") { Location = new Point(SettingsCards.Padding, y), Width = 520, Tag = "field" };
         folder.Box.Text = settings.DropboxBackupFolder ?? "";
-        scroll.Controls.Add(folder);
+        Host.Controls.Add(folder);
         var browseBackup = new QuietButton { Label = "Browse", Theme = theme, Width = 96, Height = 34, Location = new Point(556, y) };
-        scroll.Controls.Add(browseBackup);
+        Host.Controls.Add(browseBackup);
         y += 46;
         var detect = new QuietButton { Label = "Use Dropbox folder", Theme = theme, Width = 170, Height = 34, Location = new Point(24, y) };
-        scroll.Controls.Add(detect);
+        Host.Controls.Add(detect);
         y += 48;
         var backupNote = new Label
         {
@@ -251,7 +256,7 @@ internal sealed class SettingsForm : Form
             Location = new Point(24, y),
             Size = new Size(680, 32)
         };
-        scroll.Controls.Add(backupNote);
+        Host.Controls.Add(backupNote);
         y += 40;
 
         void PushBackup()
@@ -297,13 +302,13 @@ internal sealed class SettingsForm : Form
         };
 
         y = Header(scroll, "Data file", y, "data");
-        var pathLabel = new Label { Text = library.DataFilePath, ForeColor = theme.Ink, Location = new Point(24, y), Size = new Size(700, 36) };
-        scroll.Controls.Add(pathLabel);
+        var pathLabel = new Label { Text = library.DataFilePath, ForeColor = theme.Ink, BackColor = SettingsPaint.Card(theme.Dark), Location = new Point(SettingsCards.Padding, y), Size = new Size(700, 36), Tag = "field" };
+        Host.Controls.Add(pathLabel);
         y += 40;
         var changeData = new QuietButton { Label = "Change", Theme = theme, Width = 100, Height = 34, Location = new Point(24, y) };
         var showData = new QuietButton { Label = "Show file", Theme = theme, Width = 110, Height = 34, Location = new Point(134, y) };
-        scroll.Controls.Add(changeData);
-        scroll.Controls.Add(showData);
+        Host.Controls.Add(changeData);
+        Host.Controls.Add(showData);
         y += 48;
         changeData.Click += (_, _) =>
         {
@@ -333,7 +338,7 @@ internal sealed class SettingsForm : Form
             var op = _library.ApplyTemplate(pick.Value.Id, pick.Value.Links, _library.Document.ActiveSpaceId);
             if (!op.Ok) Prompts.Tell(this, theme, op.Error ?? "Nothing was added.");
         };
-        scroll.Controls.Add(templates);
+        Host.Controls.Add(templates);
         y += 56;
         var status = new Label
         {
@@ -342,14 +347,15 @@ internal sealed class SettingsForm : Form
             Location = new Point(24, y),
             Size = new Size(700, 48)
         };
-        scroll.Controls.Add(status);
-        scroll.AutoScrollMinSize = new Size(0, y + 80);
+        Host.Controls.Add(status);
+        if (_card != null) _card.Close(y);
         var close = new QuietButton { Label = "Close", Primary = true, Theme = theme, DialogResult = DialogResult.OK, Width = 100, Height = 34 };
         Controls.Add(close);
         void PlaceChrome()
         {
             var plan = AboutPlacement.Measure(Math.Max(1f, DeviceDpi / 96f), ClientSize.Width, ClientSize.Height);
             scroll.SetBounds(plan.Scroll.X, plan.Scroll.Y, plan.Scroll.Width, plan.Scroll.Height);
+            StackCards();
             about.SetBounds(plan.Card.X, plan.Card.Y, plan.Card.Width, plan.Card.Height);
             close.SetBounds(plan.Close.X, plan.Close.Y, plan.Close.Width, plan.Close.Height);
             about.BringToFront();
@@ -421,6 +427,7 @@ internal sealed class SettingsForm : Form
             count.SelectedIndex = Math.Clamp(look.ColumnCount, 1, 8) - 1;
             width.SelectedIndex = Math.Max(0, Array.IndexOf(widths, widths.OrderBy(w => Math.Abs(w - look.FixedColumnWidth)).First()));
             gap.SelectedIndex = Math.Max(0, Array.FindIndex(gaps, value => value == gaps.OrderBy(item => Math.Abs(item - look.ColumnGap)).First()));
+            rowGap.SelectedIndex = Math.Max(0, Array.FindIndex(rowGaps, value => value == rowGaps.OrderBy(item => Math.Abs(item - look.RowGap)).First()));
             icons.SelectedIndex = look.Icons == IconMode.Glyphs ? 1 : 0;
             mono.Checked = look.Monochrome;
             copies.Checked = look.ShowCopyButtons;
@@ -461,55 +468,63 @@ internal sealed class SettingsForm : Form
     private void ExportJson() => DataActions.ExportJson(this, _library);
 
     private readonly Dictionary<string, Action> _restores = new();
+    private readonly List<SectionCard> _cards = new();
+    private SectionCard? _card;
+    private Panel Host => _card!;
 
-    private int Header(Panel parent, string text, int y, string? restoreKey = null)
+    private int Header(Panel scroll, string text, int y, string? restoreKey = null)
     {
-        var label = new Label
+        if (_card != null) _card.Close(y);
+        _card = new SectionCard(_theme, text, restoreKey, _restores);
+        _cards.Add(_card);
+        scroll.Controls.Add(_card);
+        return 56;
+    }
+
+    private void StackCards()
+    {
+        if (_cards.Count == 0) return;
+        var scale = Math.Max(1f, DeviceDpi / 96f);
+        var margin = SettingsCards.Scale(scale, SettingsCards.Margin);
+        var gap = SettingsCards.Scale(scale, SettingsCards.Gap);
+        var scroll = _cards[0].Parent;
+        var width = Math.Max(SettingsCards.Scale(scale, 280), (scroll?.ClientSize.Width ?? 640) - margin * 2);
+        var top = margin;
+        foreach (var card in _cards)
         {
-            Text = text,
-            AutoSize = true,
-            Font = new Font(Font, FontStyle.Bold),
-            ForeColor = _theme.Ink,
-            Location = new Point(24, y)
-        };
-        parent.Controls.Add(label);
-        if (restoreKey != null)
-        {
-            var key = restoreKey;
-            var button = new QuietButton
-            {
-                Label = "Restore defaults",
-                Theme = _theme,
-                Flat = true,
-                Width = 148,
-                Height = 28,
-                Location = new Point(520, y - 2)
-            };
-            button.Click += (_, _) =>
-            {
-                if (_restores.TryGetValue(key, out var restore)) restore();
-            };
-            parent.Controls.Add(button);
+            card.SetBounds(margin, top, width, card.PreferredHeight);
+            card.Reflow();
+            top += card.Height + gap;
         }
-        return y + 28;
+        if (scroll is ScrollableControl panel)
+            panel.AutoScrollMinSize = new Size(0, top + margin);
     }
 
     private static Label Caption(Palette theme, string text, int x, int y) =>
-        new() { Text = text, AutoSize = true, ForeColor = theme.Muted, Location = new Point(x, y) };
+        new() { Text = text, AutoSize = true, ForeColor = theme.Muted, BackColor = SettingsPaint.Card(theme.Dark), Location = new Point(x, y) };
 
     private ComboBox Choices(Panel parent, string caption, int y, params string[] items)
     {
-        parent.Controls.Add(Caption(_theme, caption, 24, y));
-        var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(24, y + 20), Width = 320 };
+        Host.Controls.Add(Caption(_theme, caption, SettingsCards.Padding, y));
+        var box = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            FlatStyle = FlatStyle.Flat,
+            Location = new Point(SettingsCards.Padding, y + 20),
+            Width = 320,
+            BackColor = SettingsPaint.Field(_theme.Dark),
+            ForeColor = _theme.Ink,
+            Tag = "field"
+        };
         box.Items.AddRange(items);
-        parent.Controls.Add(box);
+        Host.Controls.Add(box);
         return box;
     }
 
     private CheckBox Check(Panel parent, string text, bool value, ref int y)
     {
-        var box = new CheckBox { Text = text, Checked = value, AutoSize = true, ForeColor = _theme.Ink, BackColor = _theme.Page, Location = new Point(24, y) };
-        parent.Controls.Add(box);
+        var box = new CheckBox { Text = text, Checked = value, AutoSize = true, ForeColor = _theme.Ink, BackColor = SettingsPaint.Card(_theme.Dark), Location = new Point(SettingsCards.Padding, y) };
+        Host.Controls.Add(box);
         y += 28;
         return box;
     }
@@ -530,11 +545,11 @@ internal sealed class SettingsForm : Form
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            g.Clear(_theme.Page);
+            g.Clear(SettingsPaint.Panel(_theme.Dark));
             var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            using var path = Geo.Round(rect, 16);
-            using var fill = new SolidBrush(_theme.Dark ? Color.FromArgb(32, 34, 40) : _theme.Pill);
-            using var pen = new Pen(_theme.Line);
+            using var path = Geo.Round(rect, SettingsCards.Radius);
+            using var fill = new SolidBrush(SettingsPaint.Card(_theme.Dark));
+            using var pen = new Pen(SettingsPaint.Border(_theme.Dark));
             g.FillPath(fill, path);
             g.DrawPath(pen, path);
             if (AppIcons.Logo != null)
@@ -548,15 +563,133 @@ internal sealed class SettingsForm : Form
 
     private int Buttons(Panel parent, int y, Palette theme, params (string Label, Action Click)[] items)
     {
-        var x = 24;
+        var x = SettingsCards.Padding;
         foreach (var item in items)
         {
             var button = new QuietButton { Label = item.Label, Theme = theme, Width = 130, Height = 34, Location = new Point(x, y) };
             var click = item.Click;
             button.Click += (_, _) => click();
-            parent.Controls.Add(button);
+            Host.Controls.Add(button);
             x += 140;
         }
         return y + 48;
+    }
+}
+
+internal static class SettingsPaint
+{
+    public static Color Panel(bool dark) => ColorTranslator.FromHtml(dark ? SettingsCards.DarkPanel : SettingsCards.LightPanel);
+    public static Color Card(bool dark) => ColorTranslator.FromHtml(dark ? SettingsCards.DarkCard : SettingsCards.LightCard);
+    public static Color Border(bool dark) => ColorTranslator.FromHtml(dark ? SettingsCards.DarkBorder : SettingsCards.LightBorder);
+    public static Color Field(bool dark) => ColorTranslator.FromHtml(dark ? SettingsCards.DarkField : SettingsCards.FieldFill);
+}
+
+internal sealed class SectionCard : Panel
+{
+    private readonly Palette _theme;
+    private readonly string? _resetKey;
+    private readonly Dictionary<string, Action> _restores;
+    private readonly ResetGlyph _reset;
+    public int PreferredHeight { get; private set; } = 80;
+
+    public SectionCard(Palette theme, string title, string? resetKey, Dictionary<string, Action> restores)
+    {
+        _theme = theme;
+        _resetKey = resetKey;
+        _restores = restores;
+        Title = title;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        BackColor = SettingsPaint.Card(theme.Dark);
+        _reset = new ResetGlyph(theme) { Visible = resetKey != null };
+        _reset.Click += (_, _) =>
+        {
+            if (_resetKey != null && _restores.TryGetValue(_resetKey, out var restore)) restore();
+        };
+        Controls.Add(_reset);
+        var tip = new ToolTip { InitialDelay = 300 };
+        tip.SetToolTip(_reset, "Restore defaults");
+    }
+
+    public string Title { get; }
+
+    public void Close(int contentBottom) => PreferredHeight = Math.Max(72, contentBottom + SettingsCards.Padding);
+
+    public void Reflow()
+    {
+        var field = SettingsCards.Field(1f, Width, 0, 28);
+        foreach (Control child in Controls)
+        {
+            if (ReferenceEquals(child, _reset)) continue;
+            if (child is ComboBox or TextField || (child.Tag as string) == "field")
+            {
+                child.Left = field.X;
+                child.Width = field.Width;
+            }
+        }
+        foreach (Control child in Controls)
+        {
+            if (child is not QuietButton button) continue;
+            foreach (Control other in Controls)
+            {
+                if (other is not TextField fieldBox || Math.Abs(fieldBox.Top - button.Top) > 6) continue;
+                fieldBox.Width = Math.Max(80, Width - SettingsCards.Padding * 2 - button.Width - 8);
+                button.Left = fieldBox.Right + 8;
+            }
+        }
+        var reset = SettingsCards.ResetIcon(Math.Max(1f, DeviceDpi / 96f), Width);
+        _reset.SetBounds(reset.X, reset.Y, reset.Width, reset.Height);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        g.Clear(Parent?.BackColor ?? SettingsPaint.Panel(_theme.Dark));
+        var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
+        using var path = Geo.Round(rect, SettingsCards.Radius);
+        using var fill = new SolidBrush(SettingsPaint.Card(_theme.Dark));
+        using var pen = new Pen(SettingsPaint.Border(_theme.Dark));
+        g.FillPath(fill, path);
+        g.DrawPath(pen, path);
+        var heading = SettingsCards.Heading(Math.Max(1f, DeviceDpi / 96f), Width);
+        TextRenderer.DrawText(g, Title, new Font(Font, FontStyle.Bold), new Rectangle(heading.X, heading.Y, heading.Width, heading.Height), _theme.Ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        using var line = new Pen(SettingsPaint.Border(_theme.Dark));
+        var y = heading.Bottom + 6;
+        g.DrawLine(line, SettingsCards.Padding, y, Width - SettingsCards.Padding, y);
+    }
+}
+
+internal sealed class ResetGlyph : Control
+{
+    private readonly Palette _theme;
+    private bool _hover;
+
+    public ResetGlyph(Palette theme)
+    {
+        _theme = theme;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        Cursor = Cursors.Hand;
+        Size = new Size(SettingsCards.Reset, SettingsCards.Reset);
+        AccessibleName = "Restore defaults";
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (_hover)
+        {
+            using var wash = new SolidBrush(Color.FromArgb(_theme.Dark ? 40 : 28, _theme.Ink));
+            g.FillEllipse(wash, 0, 0, Width - 1, Height - 1);
+        }
+        using var pen = new Pen(_theme.Muted, 1.4f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+        var box = new RectangleF(2.5f, 2.5f, Width - 6f, Height - 6f);
+        g.DrawArc(pen, box, 40, 280);
+        var head = new PointF(box.Right - 1f, box.Top + box.Height * 0.42f);
+        g.DrawLines(pen, new[] { new PointF(head.X - 3.2f, head.Y - 1.2f), head, new PointF(head.X - 1.2f, head.Y + 3.2f) });
     }
 }

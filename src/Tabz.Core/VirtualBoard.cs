@@ -149,7 +149,8 @@ public static class VirtualBoard
         bool showAll,
         bool expandAll,
         string? query,
-        int pillHeight)
+        int pillHeight,
+        int rowGap = RowMetrics.DefaultGap)
     {
         var page = new VPage();
         var matched = Filter(groups, query);
@@ -179,7 +180,7 @@ public static class VirtualBoard
             if (pending.Count == 0) return;
             var batch = pending.ToList();
             pending.Clear();
-            bottom = PlaceColumns(page, matched, batch, width, gap, pad, singleColumn, viewportWidth, pillHeight, expandAll, y);
+            bottom = PlaceColumns(page, matched, batch, width, gap, pad, singleColumn, viewportWidth, pillHeight, rowGap, expandAll, y);
             y = bottom + gap;
         }
         for (var i = 0; i < matched.Count; i++)
@@ -190,7 +191,7 @@ public static class VirtualBoard
                 continue;
             }
             FlushColumns();
-            bottom = PlaceFlow(page, matched[i], pad, inner, width, gap, pillHeight, expandAll || !matched[i].Collapsed, y);
+            bottom = PlaceFlow(page, matched[i], pad, inner, width, gap, pillHeight, rowGap, expandAll || !matched[i].Collapsed, y);
             y = bottom + gap;
         }
         if (showAll) pending.Add(-1);
@@ -209,6 +210,7 @@ public static class VirtualBoard
         bool singleColumn,
         int viewportWidth,
         int pillHeight,
+        int rowGap,
         bool expandAll,
         int yOrigin)
     {
@@ -223,7 +225,7 @@ public static class VirtualBoard
                 continue;
             }
             var group = groups[indexes[i]];
-            columns[i] = Column(group, width, pillHeight, expandAll || !group.Collapsed);
+            columns[i] = Column(group, width, pillHeight, rowGap, expandAll || !group.Collapsed);
             heights[i] = columns[i].Sum(g => g.H) + 8;
         }
         var slots = Masonry.Pack(heights, singleColumn ? width + pad * 2 : viewportWidth, width, gap, pad);
@@ -245,7 +247,7 @@ public static class VirtualBoard
         return bottom;
     }
 
-    private static int PlaceFlow(VPage page, VGroup group, int pad, int inner, int tile, int gap, int pill, bool open, int top)
+    private static int PlaceFlow(VPage page, VGroup group, int pad, int inner, int tile, int gap, int pill, int rowGap, bool open, int top)
     {
         var header = new VGlyph
         {
@@ -263,8 +265,8 @@ public static class VirtualBoard
         var cursor = top + header.H;
         if (!open && group.Collapsed) return cursor;
         cursor += 8;
-        var tileHeight = Math.Max(28, pill + 6);
-        cursor = PlaceWrap(page, group.Links, group.Id, null, pad, inner, tile, tileHeight, gap, cursor);
+        var pitch = RowMetrics.Pitch(pill, rowGap);
+        cursor = PlaceWrap(page, group.Links, group.Id, null, pad, inner, tile, pitch, gap, cursor);
         foreach (var sub in group.Subs)
         {
             page.Glyphs.Add(new VGlyph
@@ -282,7 +284,7 @@ public static class VirtualBoard
             });
             cursor += 30;
             if (sub.Collapsed) continue;
-            cursor = PlaceWrap(page, sub.Links, group.Id, sub.Id, pad, inner, tile, tileHeight, gap, cursor);
+            cursor = PlaceWrap(page, sub.Links, group.Id, sub.Id, pad, inner, tile, pitch, gap, cursor);
         }
         page.Glyphs.Add(new VGlyph
         {
@@ -298,21 +300,21 @@ public static class VirtualBoard
         return cursor + 28;
     }
 
-    private static int PlaceWrap(VPage page, List<VLink> links, string groupId, string? subId, int pad, int inner, int tile, int tileHeight, int gap, int top)
+    private static int PlaceWrap(VPage page, List<VLink> links, string groupId, string? subId, int pad, int inner, int tile, int pitch, int horizontalGap, int top)
     {
         if (links.Count == 0) return top;
-        var cols = FlowLayout.Columns(inner, tile, gap);
+        var cols = FlowLayout.Columns(inner, tile, horizontalGap);
         for (var i = 0; i < links.Count; i++)
         {
-            var spot = FlowLayout.Tile(i, cols, tile, tileHeight, gap);
-            var glyph = Link(links[i], groupId, subId, i, tileHeight - 6, tile);
+            var spot = FlowLayout.Tile(i, cols, tile, horizontalGap, pitch);
+            var glyph = Link(links[i], groupId, subId, i, 0, 0, tile);
             glyph.X = pad + spot.X;
             glyph.Y = top + spot.Y;
             glyph.W = tile;
-            glyph.H = tileHeight;
+            glyph.H = pitch;
             page.Glyphs.Add(glyph);
         }
-        return top + FlowLayout.BandHeight(links.Count, cols, tileHeight, gap) + gap;
+        return top + FlowLayout.BandHeight(links.Count, cols, pitch);
     }
 
     public static IReadOnlyList<VGlyph> Cull(IReadOnlyList<VGlyph> glyphs, int scrollY, int viewHeight, int overscan = 48)
@@ -425,7 +427,7 @@ public static class VirtualBoard
         || link.Path.Contains(query, StringComparison.OrdinalIgnoreCase)
         || link.Email.Contains(query, StringComparison.OrdinalIgnoreCase);
 
-    private static List<VGlyph> Column(VGroup group, int width, int pill, bool open)
+    private static List<VGlyph> Column(VGroup group, int width, int pill, int rowGap, bool open)
     {
         var list = new List<VGlyph>
         {
@@ -436,7 +438,7 @@ public static class VirtualBoard
         var index = 0;
         foreach (var link in group.Links)
         {
-            list.Add(Link(link, group.Id, null, index++, pill, width));
+            list.Add(Link(link, group.Id, null, index++, pill, rowGap, width));
         }
         foreach (var sub in group.Subs)
         {
@@ -454,13 +456,13 @@ public static class VirtualBoard
             if (sub.Collapsed) continue;
             var subIndex = 0;
             foreach (var link in sub.Links)
-                list.Add(Link(link, group.Id, sub.Id, subIndex++, pill, width));
+                list.Add(Link(link, group.Id, sub.Id, subIndex++, pill, rowGap, width));
         }
         list.Add(new VGlyph { Part = "add", Id = group.Id, GroupId = group.Id, Text = "Add New", H = 28, W = width });
         return list;
     }
 
-    private static VGlyph Link(VLink link, string groupId, string? subId, int index, int pill, int width) => new()
+    private static VGlyph Link(VLink link, string groupId, string? subId, int index, int pill, int rowGap, int width) => new()
     {
         Part = "link",
         Id = link.Id,
@@ -469,7 +471,7 @@ public static class VirtualBoard
         Text = link.Title,
         Detail = link.Highlight,
         Index = index,
-        H = Math.Max(28, pill + 6),
+        H = RowMetrics.Pitch(pill, rowGap),
         W = width
     };
 }

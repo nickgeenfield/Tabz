@@ -152,6 +152,7 @@ public sealed class AppearanceSettings
     public int ColumnCount { get; set; } = 5;
     public int FixedColumnWidth { get; set; } = 208;
     public int ColumnGap { get; set; } = 16;
+    public int RowGap { get; set; } = RowMetrics.DefaultGap;
     public string? BackgroundPreset { get; set; }
     public string? GradientPreset { get; set; }
     public string? BackgroundImagePath { get; set; }
@@ -177,6 +178,7 @@ public sealed class AppearanceSettings
         ColumnCount = ColumnCount,
         FixedColumnWidth = FixedColumnWidth,
         ColumnGap = ColumnGap,
+        RowGap = RowGap,
         BackgroundPreset = BackgroundPreset,
         GradientPreset = GradientPreset,
         BackgroundImagePath = BackgroundImagePath,

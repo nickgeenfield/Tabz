@@ -176,9 +176,9 @@ public static class AboutCopy
     public const string Name = "Tabz";
     public const string Summary = "Portable desktop bookmark launchpad for Windows.";
     public const string Copyright = "© 2026 N E Greenfield";
-    public const string VersionLine = "Version 1.1";
-    public const string InformationalVersion = "1.1";
-    public const string AssemblyVersion = "1.1.0.0";
+    public const string VersionLine = "Version 1.2";
+    public const string InformationalVersion = "1.2";
+    public const string AssemblyVersion = "1.2.0.0";
 }
 
 public static class FlowLayout
@@ -194,20 +194,85 @@ public static class FlowLayout
         return cols;
     }
 
-    public static (int X, int Y) Tile(int index, int columns, int tileWidth, int tileHeight, int gap)
+    public static (int X, int Y) Tile(int index, int columns, int tileWidth, int horizontalGap, int pitch)
     {
         var cols = Math.Max(1, columns);
         var column = index % cols;
         var row = index / cols;
-        return (column * (tileWidth + gap), row * (tileHeight + gap));
+        return (column * (tileWidth + horizontalGap), row * pitch);
     }
 
-    public static int BandHeight(int count, int columns, int tileHeight, int gap)
+    public static int BandHeight(int count, int columns, int pitch)
     {
         if (count <= 0) return 0;
         var cols = Math.Max(1, columns);
         var rows = (count + cols - 1) / cols;
-        return rows * tileHeight + Math.Max(0, rows - 1) * gap;
+        return rows * Math.Max(1, pitch);
+    }
+}
+
+public static class RowMetrics
+{
+    public const int DefaultGap = 4;
+    public static readonly int[] Options = [4, 8, 12, 16, 20, 28, 40, 56];
+
+    public static int Normalize(int gap) => gap < 0 || gap > 96 ? DefaultGap : gap;
+
+    public static int Box(int pillHeight) => Math.Max(24, pillHeight + 2);
+
+    public static int Pitch(int pillHeight, int rowGap) => Math.Max(28, Box(pillHeight) + Normalize(rowGap));
+}
+
+public static class SettingsCards
+{
+    public static readonly string[] ResetSections = ["appearance", "bookmarks", "groups", "window", "backup", "data"];
+    public const int Radius = 8;
+    public const int Padding = 16;
+    public const int Gap = 12;
+    public const int Margin = 16;
+    public const int Reset = 16;
+    public const string LightCard = "#FFFFFF";
+    public const string LightBorder = "#E3E3E3";
+    public const string LightPanel = "#F3F4F6";
+    public const string FieldFill = "#F6F6F6";
+    public const string DarkCard = "#2A2D34";
+    public const string DarkBorder = "#383C46";
+    public const string DarkPanel = "#1B1E24";
+    public const string DarkField = "#23262E";
+
+    public static bool HasReset(string id) => ResetSections.Contains(id);
+
+    public static int Scale(float scale, int value)
+    {
+        var factor = scale < 1f ? 1f : scale;
+        return Math.Max(1, (int)Math.Round(value * factor));
+    }
+
+    public static Box Card(float scale, int scrollWidth, int y, int height)
+    {
+        var margin = Scale(scale, Margin);
+        var width = Math.Max(Scale(scale, 280), scrollWidth - margin * 2);
+        return new Box(margin, y, width, height);
+    }
+
+    public static Box Field(float scale, int cardWidth, int y, int height)
+    {
+        var pad = Scale(scale, Padding);
+        return new Box(pad, y, Math.Max(Scale(scale, 80), cardWidth - pad * 2), height);
+    }
+
+    public static Box ResetIcon(float scale, int cardWidth)
+    {
+        var pad = Scale(scale, Padding);
+        var size = Scale(scale, Reset);
+        return new Box(Math.Max(pad, cardWidth - pad - size), Scale(scale, 14), size, size);
+    }
+
+    public static Box Heading(float scale, int cardWidth)
+    {
+        var pad = Scale(scale, Padding);
+        var reset = ResetIcon(scale, cardWidth);
+        return new Box(pad, Scale(scale, 12), Math.Max(Scale(scale, 40), reset.Left - pad - Scale(scale, 8)), Scale(scale, 22));
     }
 }
 
@@ -254,6 +319,7 @@ public static class SectionDefaults
         target.ColumnCount = fresh.ColumnCount;
         target.FixedColumnWidth = fresh.FixedColumnWidth;
         target.ColumnGap = fresh.ColumnGap;
+        target.RowGap = fresh.RowGap;
         target.Icons = fresh.Icons;
         target.ShowCopyButtons = fresh.ShowCopyButtons;
         target.ReducedMotion = fresh.ReducedMotion;

@@ -1,4 +1,4 @@
-Tabz Version 1.1
+Tabz Version 1.2
 Portable bookmark launchpad for 64-bit Windows. No installer.
 
 Unzip this folder anywhere and run Tabz.exe.
@@ -11,7 +11,7 @@ View opens a bookmark. Edit opens the editor and shows delete and add on group h
 
 Search has a clear button. Esc, that button, or a click on empty board space dismisses it.
 
-Styling covers system, light, and dark, font size, square or rounded corners, underlined group titles, column spacing, and backgrounds (pastels, gradients, patterns, or an image). Square corners and underlined titles are saved and show on the board and in the sidebar.
+Styling covers system, light, and dark, font size, square or rounded corners, underlined group titles, column spacing, row spacing, and backgrounds (pastels, gradients, patterns, or an image). Row spacing is the vertical gap between bookmarks in columns and in Flow. Each settings section is its own card, and the reset icon in the card's top-right restores only that section.
 
 The folder button imports browser HTML. A browser file asks whether to use the current space or a new space, then reports how many bookmarks were actually added. Tabz's own HTML opens on the space that received them. The same menu exports and imports a JSON backup, opens templates, and can clear the data.
 

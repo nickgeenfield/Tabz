@@ -240,7 +240,8 @@ internal sealed class VirtualSurface : Control
             _mode.OnlyGroupId == null,
             _mode.Desk.Mode == WorkMode.Bulk,
             _mode.Desk.SearchQuery,
-            _mode.Desk.Theme.PillHeight);
+            _mode.Desk.Theme.PillHeight,
+            RowMetrics.Normalize(appearance.RowGap));
         var max = ScrollMath.Max(_page.ContentHeight, Math.Max(1, ClientSize.Height));
         _bar.Visible = max > 0;
         _bar.LargeChange = Math.Max(1, ClientSize.Height);
@@ -313,7 +314,8 @@ internal sealed class VirtualSurface : Control
 
     private void PaintGlyph(Graphics g, Palette theme, VGlyph glyph, int y, float hot)
     {
-        var rect = new Rectangle(glyph.X, y, Math.Max(10, glyph.W - 8), glyph.H - 4);
+            var rowGap = glyph.Part == "link" ? RowMetrics.Normalize(_mode?.Desk.Appearance.RowGap ?? RowMetrics.DefaultGap) : 4;
+            var rect = new Rectangle(glyph.X, y, Math.Max(10, glyph.W - 8), Math.Max(16, glyph.H - rowGap));
         if (glyph.Part == "link")
         {
             var selected = _mode!.Desk.IsBookmarkSelected(glyph.Id);

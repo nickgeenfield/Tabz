@@ -995,7 +995,7 @@ internal sealed class MainForm : Form, IDesk
             appearance.Theme, appearance.FontId, appearance.Density, appearance.Corners, appearance.Background,
             appearance.TitleStyle, appearance.Surface, appearance.Columns, appearance.ColumnCount, appearance.FixedColumnWidth,
             appearance.Icons, appearance.ShowCopyButtons, appearance.ReducedMotion, appearance.Monochrome,
-            appearance.ColumnGap, appearance.BackgroundPreset, appearance.GradientPreset, appearance.BackgroundImagePath, appearance.ImageFit);
+            appearance.ColumnGap, appearance.RowGap, appearance.BackgroundPreset, appearance.GradientPreset, appearance.BackgroundImagePath, appearance.ImageFit);
 
     private void RestoreFromTray()
     {
