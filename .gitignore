@@ -1,9 +1,26 @@
-bin/
-obj/
-.vs/
+# .NET build output
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Dd]ebug/
+[Rr]elease/
+publish/
+artifacts/
 *.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
 TestResults/
 *.tmp
+*.nupkg
+*.snupkg
+
+# Published app and release archives (built locally, not source)
+*.exe
+*.zip
+
+# A user's board. Never commit this.
 tabz-data.json
 tabz.path
 favicons/

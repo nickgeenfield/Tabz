@@ -1,48 +1,53 @@
-# Tabz
+# Tabz 1.3
 
-Tabz Version 1.3 is a portable Windows bookmark launchpad. It keeps a calm multi-column board of groups, optional subgroups, and compact link pills, and it runs from a folder with no installer.
+Tinypad-inspired portable bookmark launchpad for Windows. .NET 8 WinForms. No installer.
 
-Everything lives in one readable `tabz-data.json` file next to `Tabz.exe` (or in a folder you choose). Favicons are cached in `favicons/` beside that file. The window, taskbar, tray, and top-bar mark use the bookmark icon.
+**Author:** Nick Greenfield  
+**Version:** 1.3  
+**Licence:** GPL-3.0-or-later
 
-The top bar, left to right: the Tabz mark, a sidebar toggle (board or sidebar), collapse/expand all, space names in one rounded tray with a `+` beside it, inline search, the view / edit / reorder / bulk modes with a lock, theme, styling, import and backup, and a round `+` for new bookmarks, groups, subgroups, and spaces. The selected space and the selected mode sit on a raised pill. Groups pack into masonry columns, so a tall group only lengthens its own column. Square corners and underlined group titles in Styling apply on both layouts and are saved with the board.
+## What it does
 
-## Run
+1. Keeps bookmarks on a calm board of **spaces**. **Main** is permanent. Other spaces can be added, renamed, and removed.
+2. Each space holds **bookmark groups** (and optional subgroups). Groups pack into columns. A tall group only lengthens its own column.
+3. **Flow** wraps a group's bookmarks across the width of the board. Turn it on for one group, or for the whole space, from the right-click menu or the Flow icon in the mode pill.
+4. Four modes sit in that pill: **View** opens a bookmark, **Edit** changes it, **Drag & Drop** rearranges it, and **Select** marks several at once. **Lock** keeps the current mode after an action.
+5. Website bookmarks can show **favicons**, or plain glyphs. Files, folders, and email shortcuts are first-class bookmarks.
+6. **Dropbox backup** can mirror `tabz-data.json` and keep 30 days of dated snapshots.
+7. **Settings** uses one card per section (appearance, bookmarks, groups, window, backup, data). Each card has a reset icon that restores only that section. Light and dark themes are both supported.
 
-Unzip `Tabz-v1.3.zip` anywhere on Windows 10 or 11 (64-bit) and start `Tabz.exe`.
+## Install
 
-The first launch can start from a template (Everyday Essentials, Work, or News & Reading). Untick anything you do not want before it is added. The permanent **Main** space cannot be deleted.
+1. Download `Tabz.exe` (or unzip `Tabz-v1.3.zip`, which contains `Tabz.exe` and a short `README.txt`).
+2. Put `Tabz.exe` in any folder and run it. There is no installer.
+3. The board is stored in `tabz-data.json` beside `Tabz.exe`. Favicons are cached in `favicons/` next to that file.
 
-## Shortcuts
+`Tabz-v1.3.zip` is 66,292,076 bytes. SHA-256 `b13b7334cbc9850037daa1617e513b093153392b82c61a4d39edb6fc8ce00246`.
 
-- `Ctrl+K` focuses search. `Esc`, the `×` in the box, or a click on empty board space clears it.
-- `Ctrl+Z` undoes a bookmark, group, subgroup, or bulk change. `Ctrl+Y` redoes it. Bulk actions show an undo toast at the top.
-- `Ctrl+N` adds a bookmark. `Ctrl+Shift+N` adds a group. `Ctrl+,` opens settings.
-- `Alt+Up` / `Alt+Down` reorder the focused space, group, subgroup, or bookmark.
-- `Alt+Left` / `Alt+Right` do the same, and move a bookmark into the previous or next list.
-- `Delete` removes the focused bookmark, subgroup, or group.
-- Drag pills, group headers, and subgroup headers to rearrange them. Drop a bookmark on a space name to move it into that space. Drop a group on another space's name to move the group.
+## Upgrade
 
-Web links open in the default browser. **Open all** on a group or subgroup launches each web link from Tabz itself, in order. Files and folders open through Windows, with Explorer and Copy path on the right-click menu. Email shortcuts store a recipient, subject, and body and open as `mailto:` links.
+1. Close Tabz, including the tray icon.
+2. Replace `Tabz.exe` in the same folder. Leave `tabz-data.json` and `favicons/` where they are.
+3. Tabz reads the existing file. Before it rewrites the file for a format change, it saves a dated copy beside it, named like `2026.12.04 tabz-data before v1.1.json`.
 
-## Data and backup
+## Build from source
 
-Settings can point Tabz at another data file. A `tabz.path` file next to the executable remembers that choice.
+Requires the .NET 8 SDK. The Windows app targets `net8.0-windows` and sets `EnableWindowsTargeting`, so the solution also builds on Linux. The WinForms window itself runs on Windows.
 
-Turn on Dropbox backup to mirror `tabz-data.json` into a folder (Tabz looks for `D:\Dropbox` and then `%USERPROFILE%\Dropbox`, and uses a `Tabz` subfolder when it finds one). Each save also writes a snapshot named `YYYY.MM.DD tabz-data.json` and keeps 30 days of those files.
-
-Import Netscape bookmark HTML from Chrome, Edge, Firefox, Safari, Brave, or Opera. Folders on the Bookmarks bar, Favorites bar, and Other bookmarks become their own columns. Loose links on the bar stay in a Bookmarks bar column, and folders nested inside those columns become subgroups. Export the same format, or a full JSON backup. JSON import merges: it adds what is missing and keeps highlights and subgroup colours, without deleting what is already there.
-
-Right-click empty board space to pick a pastel, gradient, or background image. Column spacing is in Settings. Drag a column header to reorder it, and in the sidebar drag a pill onto a group name to move it.
-
-## Develop
-
-Requires the .NET 8 SDK. The Windows app targets `net8.0-windows` and sets `EnableWindowsTargeting` so it can be built on Linux.
-
-```bash
+```
 dotnet test Tabz.sln -c Release
 dotnet publish src/Tabz.App/Tabz.App.csproj -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false
 ```
 
-The publish folder contains `Tabz.exe`.
+The single-file `Tabz.exe` is written under `src/Tabz.App/bin/Release/net8.0-windows/win-x64/publish/`. That folder, and `bin/` and `obj/` generally, are gitignored.
+
+## Known limits
+
+* **Windows 10 or 11, 64-bit.** There is no macOS or Linux build of the window.
+* **SmartScreen** may warn the first time you run an unsigned `Tabz.exe`.
+
+## Licence
+
+GPL-3.0-or-later. Author: Nick Greenfield.
