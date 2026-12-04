@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Tabz</RootNamespace>
+    <AssemblyName>Tabz.Core</AssemblyName>
+    <Description>Tabz bookmark library, persistence, import, and backup.</Description>
+  </PropertyGroup>
+</Project>
