@@ -28,6 +28,7 @@ public static class PaletteColors
 {
     public static readonly string[] Dots = ["blue", "red", "green", "yellow", "purple", "orange", "amber", "rose", "neutral"];
     public static readonly string[] Highlights = ["blue", "red", "green", "yellow", "purple", "orange", "amber", "rose"];
+    public static readonly string[] GroupSwatches = ["blue", "red", "green", "yellow", "purple", "orange"];
 
     public static bool IsDot(string? value) =>
         value != null && Dots.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase);

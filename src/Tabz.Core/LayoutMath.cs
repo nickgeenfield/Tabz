@@ -176,9 +176,9 @@ public static class AboutCopy
     public const string Name = "Tabz";
     public const string Summary = "Portable desktop bookmark launchpad for Windows.";
     public const string Copyright = "© 2026 N E Greenfield";
-    public const string VersionLine = "Version 1.3";
-    public const string InformationalVersion = "1.3";
-    public const string AssemblyVersion = "1.3.0.0";
+    public const string VersionLine = "Version 1.4";
+    public const string InformationalVersion = "1.4";
+    public const string AssemblyVersion = "1.4.0.0";
 }
 
 public readonly record struct ResetArrowMark(

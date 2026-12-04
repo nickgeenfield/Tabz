@@ -213,6 +213,7 @@ internal sealed class MainForm : Form, IDesk
     }
 
     public void Highlight(string id, string? color) => Finish(_library.SetHighlight(id, color));
+    public void SetGroupColor(string id, string? color) => Finish(_library.SetGroupColor(id, color));
     public void OpenAllGroup(string groupId) => OpenGroupLinks(groupId);
     public void OpenAllSubgroup(string subgroupId) => OpenSubgroupLinks(subgroupId);
     public void ToggleGroup(string id)
@@ -440,7 +441,21 @@ internal sealed class MainForm : Form, IDesk
         if (keyData == (Keys.Control | Keys.Oemcomma)) { OpenSettings(); return true; }
         if (keyData == Keys.Escape && (_query.Length > 0 || _top.SearchHasFocus)) { DismissSearch(); return true; }
         if (keyData == Keys.Escape && _bulkMode) { PickMode(WorkMode.View); return true; }
-        if (keyData == Keys.Delete) { DeleteFocused(); return true; }
+        if (keyData == Keys.Delete)
+        {
+            var selected = _selectedBookmarks.Count + _selectedGroups.Count;
+            var choice = DeleteKey.Choose(TypingInText(), selected, !string.IsNullOrEmpty(_focusId));
+            if (choice == DeleteKeyTarget.None) return false;
+            if (choice == DeleteKeyTarget.Selection)
+            {
+                Finish(_library.BulkDelete(_selectedBookmarks, _selectedGroups));
+                _selectedBookmarks.Clear();
+                _selectedGroups.Clear();
+                RefreshBoard();
+            }
+            else DeleteFocused();
+            return true;
+        }
         if (keyData == (Keys.Alt | Keys.Up)) { Nudge(-1, false); return true; }
         if (keyData == (Keys.Alt | Keys.Down)) { Nudge(1, false); return true; }
         if (keyData == (Keys.Alt | Keys.Left)) { Nudge(-1, true); return true; }
@@ -894,6 +909,14 @@ internal sealed class MainForm : Form, IDesk
         else if (Catalog.FindSubgroup(_library.Document, id) != null) Finish(_library.NudgeSubgroup(id, direction));
         else if (Catalog.FindBookmark(_library.Document, id) != null)
             Finish(lateral ? _library.MoveBookmarkAcross(id, direction) : _library.NudgeBookmark(id, direction));
+    }
+
+    private static bool TypingInText()
+    {
+        var control = Form.ActiveForm?.ActiveControl;
+        while (control is ContainerControl container && container.ActiveControl != null && container.ActiveControl != control)
+            control = container.ActiveControl;
+        return control is TextBoxBase or ComboBox or NumericUpDown;
     }
 
     private void DeleteFocused()

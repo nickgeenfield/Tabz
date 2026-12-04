@@ -162,6 +162,20 @@ public sealed class Library
         return OpResult.Done();
     }
 
+    public OpResult SetGroupColor(string id, string? color)
+    {
+        if (Catalog.FindGroup(Document, id) == null) return OpResult.Fail("That group is no longer there.");
+        var dot = string.IsNullOrWhiteSpace(color) ? "" : PaletteColors.NormalizeDot(color);
+        if (dot == "neutral") dot = "";
+        var changed = Change(string.IsNullOrEmpty(dot) ? "Cleared group colour" : "Group colour", () =>
+        {
+            var current = Catalog.FindGroup(Document, id);
+            if (current != null) current.Value.Group.Color = dot;
+        });
+        if (!changed) return OpResult.Nope();
+        return OpResult.Done();
+    }
+
     public OpResult PromoteSubgroup(string subgroupId)
     {
         var hit = Catalog.FindSubgroup(Document, subgroupId);

@@ -173,6 +173,30 @@ public static class ModeChrome
     public const float ActiveBorderWidth = 1.5f;
 }
 
+public enum DeleteKeyTarget
+{
+    None,
+    FocusedItem,
+    Selection
+}
+
+public static class DeleteKey
+{
+    public static DeleteKeyTarget Choose(bool typingInText, int selectedCount, bool hasFocusedItem)
+    {
+        if (typingInText) return DeleteKeyTarget.None;
+        if (selectedCount > 0) return DeleteKeyTarget.Selection;
+        if (hasFocusedItem) return DeleteKeyTarget.FocusedItem;
+        return DeleteKeyTarget.None;
+    }
+}
+
+public static class ColourMenu
+{
+    public static bool IsTicked(string? current, string? option) =>
+        string.Equals(current ?? "", option ?? "", StringComparison.OrdinalIgnoreCase);
+}
+
 public static class MenuSafety
 {
     public const bool DisposeOnClosed = false;

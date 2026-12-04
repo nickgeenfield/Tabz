@@ -1,9 +1,9 @@
-# Tabz 1.3
+# Tabz 1.4
 
-Tinypad-inspired portable bookmark launchpad for Windows. .NET 8 WinForms. No installer.
+Portable bookmark launchpad for Windows. .NET 8 WinForms. No installer.
 
 **Author:** Nick Greenfield  
-**Version:** 1.3  
+**Version:** 1.4  
 **Licence:** GPL-3.0-or-later
 
 ## What it does
@@ -11,18 +11,19 @@ Tinypad-inspired portable bookmark launchpad for Windows. .NET 8 WinForms. No in
 1. Keeps bookmarks on a calm board of **spaces**. **Main** is permanent. Other spaces can be added, renamed, and removed.
 2. Each space holds **bookmark groups** (and optional subgroups). Groups pack into columns. A tall group only lengthens its own column.
 3. **Flow** wraps a group's bookmarks across the width of the board. Turn it on for one group, or for the whole space, from the right-click menu or the Flow icon in the mode pill.
-4. Four modes sit in that pill: **View** opens a bookmark, **Edit** changes it, **Drag & Drop** rearranges it, and **Select** marks several at once. **Lock** keeps the current mode after an action.
-5. Website bookmarks can show **favicons**, or plain glyphs. Files, folders, and email shortcuts are first-class bookmarks.
-6. **Dropbox backup** can mirror `tabz-data.json` and keep 30 days of dated snapshots.
-7. **Settings** uses one card per section (appearance, bookmarks, groups, window, backup, data). Each card has a reset icon that restores only that section. Light and dark themes are both supported.
+4. Four modes sit in that pill: **View** opens a bookmark, **Edit** changes it, **Drag & Drop** rearranges it, and **Select** marks several at once. **Lock** keeps the current mode after an action. **Delete** removes the selected bookmark, or every selected bookmark in Select mode, and can be undone. It does nothing while you are typing in a text box.
+5. Right-click a bookmark or a group and choose **Colour** to set a colour blob, or **No colour**. The same blobs stay in Rename.
+6. Website bookmarks can show **favicons**, or plain glyphs. Files, folders, and email shortcuts are first-class bookmarks.
+7. **Dropbox backup** can mirror `tabz-data.json` and keep 30 days of dated snapshots.
+8. **Settings** uses one card per section (appearance, bookmarks, groups, window, backup, data). Each card has a reset icon that restores only that section. Light and dark themes are both supported.
 
 ## Install
 
-1. Download `Tabz.exe` (or unzip `Tabz-v1.3.zip`, which contains `Tabz.exe` and a short `README.txt`).
+1. Download `Tabz.exe` (or unzip `Tabz-v1.4.zip`, which contains `Tabz.exe` and a short `README.txt`).
 2. Put `Tabz.exe` in any folder and run it. There is no installer.
 3. The board is stored in `tabz-data.json` beside `Tabz.exe`. Favicons are cached in `favicons/` next to that file.
 
-`Tabz-v1.3.zip` is 66,292,076 bytes. SHA-256 `b13b7334cbc9850037daa1617e513b093153392b82c61a4d39edb6fc8ce00246`.
+`Tabz-v1.4.zip` is 66,293,387 bytes. SHA-256 `2a0031ed9274f308d03c6a04a554ff94b13f1f1468c2f2b4cfe13a6a13a26ab5`.
 
 ## Upgrade
 

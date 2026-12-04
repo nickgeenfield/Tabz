@@ -697,7 +697,7 @@ internal sealed class GroupEditor : Form
         var dots = new FlowLayoutPanel { BackColor = theme.Page, Height = 28 };
         var chosen = string.IsNullOrWhiteSpace(existingColor) ? "blue" : existingColor;
         if (!string.IsNullOrEmpty(existingName)) name.Box.Text = existingName;
-        foreach (var color in new[] { "blue", "red", "green", "yellow", "purple", "orange" })
+        foreach (var color in PaletteColors.GroupSwatches)
         {
             var swatch = new Swatch(theme, color) { Width = 22, Height = 22, Selected = string.Equals(color, chosen, StringComparison.OrdinalIgnoreCase) };
             var pick = color;

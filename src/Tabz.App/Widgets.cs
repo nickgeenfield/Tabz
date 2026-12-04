@@ -16,6 +16,7 @@ internal interface IDesk
     void DeleteBookmark(string id);
     void Reveal(Bookmark bookmark);
     void Highlight(string id, string? color);
+    void SetGroupColor(string id, string? color);
     void OpenAllGroup(string groupId);
     void OpenAllSubgroup(string subgroupId);
     void ToggleGroup(string id);

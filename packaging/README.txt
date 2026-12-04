@@ -1,4 +1,4 @@
-Tabz Version 1.3
+Tabz Version 1.4
 Portable bookmark launchpad for 64-bit Windows. No installer.
 
 Unzip this folder anywhere and run Tabz.exe.
@@ -7,7 +7,7 @@ Your board is stored in tabz-data.json beside Tabz.exe, unless you pick another 
 
 The top bar runs left to right: the Tabz mark, sidebar toggle, collapse or expand all, space pills, search, view / edit / reorder / bulk, Flow, and the lock, then theme, styling, import and backup, and the round + button.
 
-View opens a bookmark. Edit opens the editor and shows delete and add on group headers. Reorder drags groups, subgroups, and bookmarks. Bulk select shows a bar to move, highlight, or delete, with undo. The lock keeps the mode after one action. Unlocked, Tabz returns to view.
+View opens a bookmark. Edit opens the editor and shows delete and add on group headers. Reorder drags groups, subgroups, and bookmarks. Bulk select shows a bar to move, highlight, or delete, with undo. The lock keeps the mode after one action. Unlocked, Tabz returns to view. Delete removes the selected bookmark, or the whole Select-mode selection, unless the cursor is in a text box. Right-click a bookmark or group and choose Colour to set or clear its colour.
 
 Search has a clear button. Esc, that button, or a click on empty board space dismisses it.
 

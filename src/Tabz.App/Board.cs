@@ -1185,6 +1185,7 @@ internal static class Menus
         if (bookmark.Kind is BookmarkKind.File or BookmarkKind.Folder)
             menu.Items.Add(CalmMenu.Item("Reveal in Explorer", () => desk.Reveal(bookmark)));
         menu.Items.Add(CalmMenu.Item("Edit", () => desk.EditBookmark(bookmark)));
+        menu.Items.Add(ColourMenuItem(desk.Theme, bookmark.Highlight, PaletteColors.Highlights, color => desk.Highlight(bookmark.Id, color)));
         var highlight = new ToolStripMenuItem("Highlight");
         highlight.DropDownItems.Add(CalmMenu.Item("None", () => desk.Highlight(bookmark.Id, null)));
         foreach (var color in PaletteColors.Highlights)
@@ -1206,6 +1207,7 @@ internal static class Menus
         flow.Click += (_, _) => desk.ToggleGroupFlow(group.Id);
         menu.Items.Add(flow);
         menu.Items.Add(CalmMenu.Item("Rename", () => desk.RenameGroup(group.Id)));
+        menu.Items.Add(ColourMenuItem(desk.Theme, string.IsNullOrEmpty(group.Color) ? null : group.Color, PaletteColors.GroupSwatches, color => desk.SetGroupColor(group.Id, color)));
         menu.Items.Add(CalmMenu.Item("New bookmark", () => desk.AddBookmark(group.Id, null)));
         menu.Items.Add(CalmMenu.Item("Paste bookmark", () => desk.PasteInto(group.Id, null)));
         menu.Items.Add(CalmMenu.Item("New subgroup", () => desk.AddSubgroup(group.Id)));
@@ -1244,6 +1246,37 @@ internal static class Menus
     public static void Space(Control owner, Point point, Space space, Palette palette, Action rename, Action? delete, Action? subgroup = null)
     {
         BuildSpace(space, palette, rename, delete, subgroup).Show(owner, point);
+    }
+
+    private static ToolStripMenuItem ColourMenuItem(Palette theme, string? current, IEnumerable<string> colours, Action<string?> apply)
+    {
+        var menu = new ToolStripMenuItem("Colour");
+        void Add(string? id, string label)
+        {
+            var item = new ToolStripMenuItem(label)
+            {
+                Checked = ColourMenu.IsTicked(current, id)
+            };
+            if (id != null)
+                item.Image = ColourBlob(theme.Dot(id));
+            item.Click += (_, _) => apply(id);
+            menu.DropDownItems.Add(item);
+        }
+        Add(null, "No colour");
+        foreach (var colour in colours)
+            Add(colour, PaletteColors.Label(colour));
+        return menu;
+    }
+
+    private static Bitmap ColourBlob(Color colour)
+    {
+        var bitmap = new Bitmap(16, 16);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.Clear(Color.Transparent);
+        using var brush = new SolidBrush(colour);
+        graphics.FillEllipse(brush, 1, 1, 13, 13);
+        return bitmap;
     }
 
     public static ContextMenuStrip BuildSpace(Space space, Palette palette, Action rename, Action? delete, Action? subgroup = null)
