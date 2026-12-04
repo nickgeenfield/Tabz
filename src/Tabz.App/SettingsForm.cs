@@ -5,6 +5,8 @@ internal sealed class SettingsForm : Form
     private readonly Library _library;
     private readonly Palette _theme;
     private bool _binding = true;
+    private Panel _scroll = null!;
+    private SettingsWheelFilter _wheel = null!;
 
     public SettingsForm(Library library, Palette theme)
     {
@@ -22,6 +24,8 @@ internal sealed class SettingsForm : Form
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
         AppIcons.Apply(this);
         var scroll = new Panel { AutoScroll = true, BackColor = SettingsPaint.Panel(theme.Dark) };
+        _scroll = scroll;
+        _wheel = new SettingsWheelFilter(this, scroll);
         var about = new AboutCard(theme);
         Controls.Add(scroll);
         Controls.Add(about);
@@ -44,7 +48,7 @@ internal sealed class SettingsForm : Form
             TextRenderer.DrawText(e.Graphics, choice.Label + "  ·  " + choice.Category, face, e.Bounds, theme.Ink, Ui.TextFlags);
         };
         fontBox.SelectedIndex = Math.Max(0, FontChoices.All.ToList().FindIndex(f => f.Id == appearance.FontId));
-        Host.Controls.Add(Caption(theme, "Font", 24, y));
+        Host.Controls.Add(Caption(theme, "Font", SettingsCards.Padding, y));
         Host.Controls.Add(fontBox);
         y += 64;
         y = Header(scroll, "Bookmarks", y, "bookmarks");
@@ -59,7 +63,7 @@ internal sealed class SettingsForm : Form
             : !string.IsNullOrEmpty(appearance.GradientPreset) ? 2
             : !string.IsNullOrEmpty(appearance.BackgroundPreset) ? 1 : 0;
         y += 64;
-        Host.Controls.Add(Caption(_theme, "Background choice", 24, y));
+        Host.Controls.Add(Caption(_theme, "Background choice", SettingsCards.Padding, y));
         var backgroundDetail = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Location = new Point(SettingsCards.Padding, y + 20), Width = 320, BackColor = SettingsPaint.Field(theme.Dark), ForeColor = theme.Ink, Tag = "field" };
         Host.Controls.Add(backgroundDetail);
         y += 64;
@@ -67,7 +71,7 @@ internal sealed class SettingsForm : Form
         fit.SelectedIndex = (int)appearance.ImageFit;
         y += 64;
         var imagePath = appearance.BackgroundImagePath;
-        var browseImage = new QuietButton { Label = "Pick image", Theme = theme, Width = 120, Height = 34, Location = new Point(24, y) };
+        var browseImage = new QuietButton { Label = "Pick image", Theme = theme, Width = 120, Height = 34, Location = new Point(SettingsCards.Padding, y) };
         var clearImage = new QuietButton { Label = "Clear image", Theme = theme, Width = 120, Height = 34, Location = new Point(156, y) };
         Host.Controls.Add(browseImage);
         Host.Controls.Add(clearImage);
@@ -246,15 +250,16 @@ internal sealed class SettingsForm : Form
         var browseBackup = new QuietButton { Label = "Browse", Theme = theme, Width = 96, Height = 34, Location = new Point(556, y) };
         Host.Controls.Add(browseBackup);
         y += 46;
-        var detect = new QuietButton { Label = "Use Dropbox folder", Theme = theme, Width = 170, Height = 34, Location = new Point(24, y) };
+        var detect = new QuietButton { Label = "Use Dropbox folder", Theme = theme, Width = 170, Height = 34, Location = new Point(SettingsCards.Padding, y) };
         Host.Controls.Add(detect);
         y += 48;
         var backupNote = new Label
         {
             Text = "Dated snapshots are named like 2026.12.01 tabz-data.json and the latest 30 days are kept.",
             ForeColor = theme.Muted,
-            Location = new Point(24, y),
-            Size = new Size(680, 32)
+            Location = new Point(SettingsCards.Padding, y),
+            Size = new Size(320, 32),
+            Tag = "field"
         };
         Host.Controls.Add(backupNote);
         y += 40;
@@ -305,7 +310,7 @@ internal sealed class SettingsForm : Form
         var pathLabel = new Label { Text = library.DataFilePath, ForeColor = theme.Ink, BackColor = SettingsPaint.Card(theme.Dark), Location = new Point(SettingsCards.Padding, y), Size = new Size(700, 36), Tag = "field" };
         Host.Controls.Add(pathLabel);
         y += 40;
-        var changeData = new QuietButton { Label = "Change", Theme = theme, Width = 100, Height = 34, Location = new Point(24, y) };
+        var changeData = new QuietButton { Label = "Change", Theme = theme, Width = 100, Height = 34, Location = new Point(SettingsCards.Padding, y) };
         var showData = new QuietButton { Label = "Show file", Theme = theme, Width = 110, Height = 34, Location = new Point(134, y) };
         Host.Controls.Add(changeData);
         Host.Controls.Add(showData);
@@ -330,7 +335,7 @@ internal sealed class SettingsForm : Form
             ("Export HTML", () => ExportHtml()),
             ("Merge JSON", () => MergeJson()),
             ("Export JSON", () => ExportJson()));
-        var templates = new QuietButton { Label = "Add from template", Theme = theme, Width = 170, Height = 34, Location = new Point(24, y) };
+        var templates = new QuietButton { Label = "Add from template", Theme = theme, Width = 170, Height = 34, Location = new Point(SettingsCards.Padding, y) };
         templates.Click += (_, _) =>
         {
             var pick = TemplateForm.Pick(this, theme);
@@ -344,8 +349,9 @@ internal sealed class SettingsForm : Form
         {
             Text = StatusText(),
             ForeColor = theme.Muted,
-            Location = new Point(24, y),
-            Size = new Size(700, 48)
+            Location = new Point(SettingsCards.Padding, y),
+            Size = new Size(320, 48),
+            Tag = "field"
         };
         Host.Controls.Add(status);
         if (_card != null) _card.Close(y);
@@ -450,6 +456,8 @@ internal sealed class SettingsForm : Form
         CancelButton = close;
         AcceptButton = close;
         _binding = false;
+        Shown += (_, _) => Application.AddMessageFilter(_wheel);
+        FormClosed += (_, _) => Application.RemoveMessageFilter(_wheel);
     }
 
     private string StatusText()
@@ -497,7 +505,10 @@ internal sealed class SettingsForm : Form
             top += card.Height + gap;
         }
         if (scroll is ScrollableControl panel)
+        {
             panel.AutoScrollMinSize = new Size(0, top + margin);
+            panel.HorizontalScroll.Enabled = false;
+        }
     }
 
     private static Label Caption(Palette theme, string text, int x, int y) =>
@@ -636,6 +647,30 @@ internal sealed class SectionCard : Panel
                 button.Left = fieldBox.Right + 8;
             }
         }
+        var buttonRows = Controls.OfType<QuietButton>().GroupBy(button => button.Top);
+        foreach (var row in buttonRows)
+        {
+            var list = row.OrderBy(button => button.Left).ToList();
+            if (list.Count < 2) continue;
+            var gap = 8;
+            var available = Math.Max(80, Width - SettingsCards.Padding * 2);
+            var each = Math.Max(72, Math.Min(130, (available - gap * (list.Count - 1)) / list.Count));
+            var x = SettingsCards.Padding;
+            foreach (var button in list)
+            {
+                button.SetBounds(x, button.Top, each, button.Height);
+                x += each + gap;
+            }
+        }
+        var limit = Math.Max(SettingsCards.Padding + 40, Width - SettingsCards.Padding);
+        foreach (Control child in Controls)
+        {
+            if (ReferenceEquals(child, _reset)) continue;
+            if (child.Left < SettingsCards.Padding)
+                child.Left = SettingsCards.Padding;
+            if (child.Right > limit)
+                child.Width = Math.Max(40, limit - child.Left);
+        }
         var reset = SettingsCards.ResetIcon(Math.Max(1f, DeviceDpi / 96f), Width);
         _reset.SetBounds(reset.X, reset.Y, reset.Width, reset.Height);
     }
@@ -681,15 +716,52 @@ internal sealed class ResetGlyph : Control
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        var mark = ResetArrow.Measure(Math.Min(Width, Height));
         if (_hover)
         {
-            using var wash = new SolidBrush(Color.FromArgb(_theme.Dark ? 40 : 28, _theme.Ink));
+            using var wash = new SolidBrush(Color.FromArgb(_theme.Dark ? 48 : 32, _theme.Ink));
             g.FillEllipse(wash, 0, 0, Width - 1, Height - 1);
         }
-        using var pen = new Pen(_theme.Muted, 1.4f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
-        var box = new RectangleF(2.5f, 2.5f, Width - 6f, Height - 6f);
-        g.DrawArc(pen, box, 40, 280);
-        var head = new PointF(box.Right - 1f, box.Top + box.Height * 0.42f);
-        g.DrawLines(pen, new[] { new PointF(head.X - 3.2f, head.Y - 1.2f), head, new PointF(head.X - 1.2f, head.Y + 3.2f) });
+        var ink = _theme.Dark ? Color.FromArgb(230, 237, 243) : Color.FromArgb(55, 60, 68);
+        using var pen = new Pen(ink, Math.Max(1.25f, mark.Radius * 0.28f))
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round
+        };
+        var box = new RectangleF(mark.CenterX - mark.Radius, mark.CenterY - mark.Radius, mark.Radius * 2f, mark.Radius * 2f);
+        g.DrawArc(pen, box, mark.StartAngle, mark.Sweep);
+        using var head = new SolidBrush(ink);
+        g.FillPolygon(head, new[]
+        {
+            new PointF(mark.TipX, mark.TipY),
+            new PointF(mark.WingAX, mark.WingAY),
+            new PointF(mark.WingBX, mark.WingBY)
+        });
+    }
+}
+
+internal sealed class SettingsWheelFilter : IMessageFilter
+{
+    private readonly Form _form;
+    private readonly ScrollableControl _scroll;
+
+    public SettingsWheelFilter(Form form, ScrollableControl scroll)
+    {
+        _form = form;
+        _scroll = scroll;
+    }
+
+    public bool PreFilterMessage(ref Message message)
+    {
+        if (message.Msg != SettingsWheel.Message || _form.IsDisposed || !_form.Visible) return false;
+        var choice = SettingsWheel.Decide(Form.ActiveForm == _form);
+        if (!choice.ScrollPanel || choice.ChangeControl) return false;
+        var delta = SettingsWheel.Delta(message.WParam.ToInt64());
+        var current = -_scroll.AutoScrollPosition.Y;
+        var max = Math.Max(0, _scroll.DisplayRectangle.Height - _scroll.ClientSize.Height);
+        var next = SettingsWheel.NextOffset(current, delta, max);
+        _scroll.AutoScrollPosition = new Point(0, next);
+        return true;
     }
 }

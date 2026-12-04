@@ -176,9 +176,81 @@ public static class AboutCopy
     public const string Name = "Tabz";
     public const string Summary = "Portable desktop bookmark launchpad for Windows.";
     public const string Copyright = "© 2026 N E Greenfield";
-    public const string VersionLine = "Version 1.2";
-    public const string InformationalVersion = "1.2";
-    public const string AssemblyVersion = "1.2.0.0";
+    public const string VersionLine = "Version 1.3";
+    public const string InformationalVersion = "1.3";
+    public const string AssemblyVersion = "1.3.0.0";
+}
+
+public readonly record struct ResetArrowMark(
+    float StartAngle,
+    float Sweep,
+    float CenterX,
+    float CenterY,
+    float Radius,
+    float TipX,
+    float TipY,
+    float WingAX,
+    float WingAY,
+    float WingBX,
+    float WingBY);
+
+public static class ResetArrow
+{
+    public const float StartAngle = 20f;
+    public const float Sweep = 270f;
+
+    public static ResetArrowMark Measure(float size)
+    {
+        var side = Math.Max(8f, size);
+        var center = side / 2f;
+        var radius = side * 0.30f;
+        var end = (StartAngle + Sweep) * MathF.PI / 180f;
+        var tipX = center + radius * MathF.Cos(end);
+        var tipY = center + radius * MathF.Sin(end);
+        var tangent = end + MathF.PI / 2f;
+        var length = side * 0.16f;
+        var spread = length * 0.62f;
+        var backX = tipX - MathF.Cos(tangent) * length;
+        var backY = tipY - MathF.Sin(tangent) * length;
+        var px = -MathF.Sin(tangent);
+        var py = MathF.Cos(tangent);
+        return new ResetArrowMark(
+            StartAngle,
+            Sweep,
+            center,
+            center,
+            radius,
+            tipX,
+            tipY,
+            backX + px * spread,
+            backY + py * spread,
+            backX - px * spread,
+            backY - py * spread);
+    }
+
+    public static float GapMidpointDegrees => (StartAngle + Sweep + (360f - Sweep) / 2f) % 360f;
+
+    public static bool GapFacesTopRight => GapMidpointDegrees is > 300f and < 360f;
+}
+
+public readonly record struct SettingsWheelChoice(bool ScrollPanel, bool ChangeControl);
+
+public static class SettingsWheel
+{
+    public const int Message = 0x020A;
+
+    public static SettingsWheelChoice Decide(bool settingsIsOpen) =>
+        settingsIsOpen ? new SettingsWheelChoice(true, false) : new SettingsWheelChoice(false, false);
+
+    public static int Delta(long wParam) => (short)((wParam >> 16) & 0xFFFF);
+
+    public static int NextOffset(int currentOffset, int delta, int maxOffset)
+    {
+        var next = currentOffset - delta;
+        if (next < 0) return 0;
+        if (next > maxOffset) return Math.Max(0, maxOffset);
+        return next;
+    }
 }
 
 public static class FlowLayout
