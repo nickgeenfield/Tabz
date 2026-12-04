@@ -29,7 +29,7 @@ internal sealed class SettingsForm : Form
         var appearance = library.Document.Appearance;
         var settings = library.Document.Settings;
 
-        y = Header(scroll, "Appearance", y);
+        y = Header(scroll, "Appearance", y, "appearance");
         var themeBox = Choices(scroll, "Theme", y, "System", "Light", "Dark");
         themeBox.SelectedIndex = appearance.Theme switch { ThemeMode.Light => 1, ThemeMode.Dark => 2, _ => 0 };
         y += 64;
@@ -47,7 +47,7 @@ internal sealed class SettingsForm : Form
         scroll.Controls.Add(Caption(theme, "Font", 24, y));
         scroll.Controls.Add(fontBox);
         y += 64;
-        y = Header(scroll, "Bookmarks", y);
+        y = Header(scroll, "Bookmarks", y, "bookmarks");
         var density = Choices(scroll, "Font size", y, "Compact", "Default", "Comfortable");
         density.SelectedIndex = (int)appearance.Density;
         y += 64;
@@ -106,7 +106,7 @@ internal sealed class SettingsForm : Form
             fillingDetail = false;
         }
         FillDetail();
-        y = Header(scroll, "Bookmark groups", y);
+        y = Header(scroll, "Bookmark groups", y, "groups");
         var titles = Choices(scroll, "Group titles", y, "Clean", "Underlined");
         titles.SelectedIndex = appearance.TitleStyle == GroupTitleStyle.Underlined ? 1 : 0;
         y += 64;
@@ -134,6 +134,7 @@ internal sealed class SettingsForm : Form
         var copies = Check(scroll, "Show a copy button on every bookmark", appearance.ShowCopyButtons, ref y);
         var motion = Check(scroll, "Reduced motion", appearance.ReducedMotion, ref y);
         var animations = Check(scroll, "Animations", appearance.Animations, ref y);
+        y = Header(scroll, "Window", y, "window");
         var startup = Check(scroll, "Run at Windows startup", StartupService.IsEnabled(), ref y);
         var tray = Check(scroll, "Minimise to system tray", settings.MinimizeToTray, ref y);
         var layout = Choices(scroll, "Desktop layout", y, "Board", "Sidebar");
@@ -232,7 +233,7 @@ internal sealed class SettingsForm : Form
         startup.CheckedChanged += (_, _) => PushAppearance();
         tray.CheckedChanged += (_, _) => PushAppearance();
 
-        y = Header(scroll, "Dropbox backup", y);
+        y = Header(scroll, "Dropbox backup", y, "backup");
         var backup = Check(scroll, "Mirror tabz-data.json into Dropbox on every save", settings.DropboxBackupEnabled, ref y);
         var folder = new TextField(theme, @"D:\Dropbox\Tabz") { Location = new Point(24, y), Width = 520 };
         folder.Box.Text = settings.DropboxBackupFolder ?? "";
@@ -295,7 +296,7 @@ internal sealed class SettingsForm : Form
             PushBackup();
         };
 
-        y = Header(scroll, "Data file", y);
+        y = Header(scroll, "Data file", y, "data");
         var pathLabel = new Label { Text = library.DataFilePath, ForeColor = theme.Ink, Location = new Point(24, y), Size = new Size(700, 36) };
         scroll.Controls.Add(pathLabel);
         y += 40;
@@ -356,6 +357,89 @@ internal sealed class SettingsForm : Form
         }
         Resize += (_, _) => PlaceChrome();
         PlaceChrome();
+        void RestoreAppearance()
+        {
+            var next = _library.Document.Appearance.Copy();
+            SectionDefaults.Appearance(next);
+            _library.SetAppearance(next);
+            Sync();
+        }
+        void RestoreBookmarks()
+        {
+            var next = _library.Document.Appearance.Copy();
+            SectionDefaults.Bookmarks(next);
+            _library.SetAppearance(next);
+            _library.ApplySpaceBackground(_library.Document.ActiveSpaceId, next, plain: true);
+            Sync();
+        }
+        void RestoreGroups()
+        {
+            var next = _library.Document.Appearance.Copy();
+            SectionDefaults.Groups(next);
+            _library.SetAppearance(next);
+            Sync();
+        }
+        void RestoreWindow()
+        {
+            var next = _library.Document.Settings.Copy();
+            SectionDefaults.Window(next);
+            _library.SetSettings(next);
+            StartupService.Set(false);
+            Sync();
+        }
+        void RestoreBackup()
+        {
+            var next = _library.Document.Settings.Copy();
+            SectionDefaults.Backup(next);
+            _library.SetSettings(next);
+            Sync();
+        }
+        void RestoreDataFile()
+        {
+            var op = _library.SetDataFilePath(DataLocator.DefaultFile(_library.AppDirectory));
+            if (!op.Ok) Prompts.Tell(this, theme, op.Error ?? "Couldn't use the default data file.");
+            Sync();
+        }
+        void Sync()
+        {
+            _binding = true;
+            var look = _library.Document.Appearance;
+            var current = _library.Document.Settings;
+            themeBox.SelectedIndex = look.Theme switch { ThemeMode.Light => 1, ThemeMode.Dark => 2, _ => 0 };
+            fontBox.SelectedIndex = Math.Max(0, FontChoices.All.ToList().FindIndex(f => f.Id == look.FontId));
+            density.SelectedIndex = (int)look.Density;
+            corners.SelectedIndex = look.Corners == CornerStyle.Square ? 1 : 0;
+            imagePath = look.BackgroundImagePath;
+            backgroundMode.SelectedIndex = !string.IsNullOrEmpty(look.BackgroundImagePath) ? 3
+                : !string.IsNullOrEmpty(look.GradientPreset) ? 2
+                : !string.IsNullOrEmpty(look.BackgroundPreset) ? 1 : 0;
+            FillDetail();
+            fit.SelectedIndex = (int)look.ImageFit;
+            titles.SelectedIndex = look.TitleStyle == GroupTitleStyle.Underlined ? 1 : 0;
+            surface.SelectedIndex = look.Surface == GroupSurfaceStyle.Separated ? 1 : 0;
+            columns.SelectedIndex = look.Columns == ColumnLayout.Spread ? 1 : 0;
+            count.SelectedIndex = Math.Clamp(look.ColumnCount, 1, 8) - 1;
+            width.SelectedIndex = Math.Max(0, Array.IndexOf(widths, widths.OrderBy(w => Math.Abs(w - look.FixedColumnWidth)).First()));
+            gap.SelectedIndex = Math.Max(0, Array.FindIndex(gaps, value => value == gaps.OrderBy(item => Math.Abs(item - look.ColumnGap)).First()));
+            icons.SelectedIndex = look.Icons == IconMode.Glyphs ? 1 : 0;
+            mono.Checked = look.Monochrome;
+            copies.Checked = look.ShowCopyButtons;
+            motion.Checked = look.ReducedMotion;
+            animations.Checked = look.Animations;
+            startup.Checked = StartupService.IsEnabled();
+            tray.Checked = current.MinimizeToTray;
+            layout.SelectedIndex = current.Layout == DesktopLayout.Sidebar ? 1 : 0;
+            backup.Checked = current.DropboxBackupEnabled;
+            folder.Box.Text = current.DropboxBackupFolder ?? "";
+            pathLabel.Text = _library.DataFilePath;
+            _binding = false;
+        }
+        _restores["appearance"] = RestoreAppearance;
+        _restores["bookmarks"] = RestoreBookmarks;
+        _restores["groups"] = RestoreGroups;
+        _restores["window"] = RestoreWindow;
+        _restores["backup"] = RestoreBackup;
+        _restores["data"] = RestoreDataFile;
         CancelButton = close;
         AcceptButton = close;
         _binding = false;
@@ -376,7 +460,9 @@ internal sealed class SettingsForm : Form
 
     private void ExportJson() => DataActions.ExportJson(this, _library);
 
-    private int Header(Panel parent, string text, int y)
+    private readonly Dictionary<string, Action> _restores = new();
+
+    private int Header(Panel parent, string text, int y, string? restoreKey = null)
     {
         var label = new Label
         {
@@ -387,6 +473,24 @@ internal sealed class SettingsForm : Form
             Location = new Point(24, y)
         };
         parent.Controls.Add(label);
+        if (restoreKey != null)
+        {
+            var key = restoreKey;
+            var button = new QuietButton
+            {
+                Label = "Restore defaults",
+                Theme = _theme,
+                Flat = true,
+                Width = 148,
+                Height = 28,
+                Location = new Point(520, y - 2)
+            };
+            button.Click += (_, _) =>
+            {
+                if (_restores.TryGetValue(key, out var restore)) restore();
+            };
+            parent.Controls.Add(button);
+        }
         return y + 28;
     }
 

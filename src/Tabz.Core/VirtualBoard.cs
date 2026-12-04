@@ -68,7 +68,7 @@ public static class ToolbarIconSet
     public static readonly string[] Names =
     [
         "sidebar", "collapse_all", "expand_all", "view", "edit", "reorder", "select",
-        "lock_open", "lock_closed", "styling", "theme", "import", "add", "search", "copy"
+        "lock_open", "lock_closed", "flow", "styling", "theme", "import", "add", "search", "copy"
     ];
 }
 
@@ -109,6 +109,7 @@ public sealed class VGroup
     public string Name { get; set; } = "";
     public string Color { get; set; } = "";
     public bool Collapsed { get; set; }
+    public bool Flow { get; set; }
     public List<VLink> Links { get; set; } = new();
     public List<VSub> Subs { get; set; } = new();
 }
@@ -169,26 +170,68 @@ public static class VirtualBoard
         var width = Math.Max(160, columnWidth);
         var cols = singleColumn ? 1 : Masonry.ColumnCount(viewportWidth, width, gap, pad);
         page.Columns = cols;
-        var count = matched.Count + (showAll ? 1 : 0);
-        var heights = new int[count];
-        var columns = new List<VGlyph>[count];
+        var inner = Math.Max(width, Math.Max(1, viewportWidth - pad * 2));
+        var y = pad;
+        var bottom = pad;
+        var pending = new List<int>();
+        void FlushColumns()
+        {
+            if (pending.Count == 0) return;
+            var batch = pending.ToList();
+            pending.Clear();
+            bottom = PlaceColumns(page, matched, batch, width, gap, pad, singleColumn, viewportWidth, pillHeight, expandAll, y);
+            y = bottom + gap;
+        }
         for (var i = 0; i < matched.Count; i++)
         {
-            columns[i] = Column(matched[i], width, pillHeight, expandAll || !matched[i].Collapsed);
+            if (!matched[i].Flow)
+            {
+                pending.Add(i);
+                continue;
+            }
+            FlushColumns();
+            bottom = PlaceFlow(page, matched[i], pad, inner, width, gap, pillHeight, expandAll || !matched[i].Collapsed, y);
+            y = bottom + gap;
+        }
+        if (showAll) pending.Add(-1);
+        FlushColumns();
+        page.ContentHeight = ScrollMath.Extent(bottom);
+        return page;
+    }
+
+    private static int PlaceColumns(
+        VPage page,
+        List<VGroup> groups,
+        List<int> indexes,
+        int width,
+        int gap,
+        int pad,
+        bool singleColumn,
+        int viewportWidth,
+        int pillHeight,
+        bool expandAll,
+        int yOrigin)
+    {
+        var columns = new List<VGlyph>[indexes.Count];
+        var heights = new int[indexes.Count];
+        for (var i = 0; i < indexes.Count; i++)
+        {
+            if (indexes[i] < 0)
+            {
+                columns[i] = [new VGlyph { Part = "fresh", Text = "New group", W = width, H = 56 }];
+                heights[i] = 56;
+                continue;
+            }
+            var group = groups[indexes[i]];
+            columns[i] = Column(group, width, pillHeight, expandAll || !group.Collapsed);
             heights[i] = columns[i].Sum(g => g.H) + 8;
         }
-        if (showAll)
-        {
-            columns[^1] = [new VGlyph { Part = "fresh", Text = "New group", W = width, H = 56 }];
-            heights[^1] = 56;
-        }
-
         var slots = Masonry.Pack(heights, singleColumn ? width + pad * 2 : viewportWidth, width, gap, pad);
-        var bottom = pad;
+        var bottom = yOrigin;
         for (var index = 0; index < columns.Length; index++)
         {
             var slot = slots[index];
-            var cursor = slot.Y;
+            var cursor = slot.Y + (yOrigin - pad);
             foreach (var glyph in columns[index])
             {
                 glyph.X = slot.X;
@@ -199,8 +242,77 @@ public static class VirtualBoard
             }
             bottom = Math.Max(bottom, cursor);
         }
-        page.ContentHeight = ScrollMath.Extent(bottom);
-        return page;
+        return bottom;
+    }
+
+    private static int PlaceFlow(VPage page, VGroup group, int pad, int inner, int tile, int gap, int pill, bool open, int top)
+    {
+        var header = new VGlyph
+        {
+            Part = "group",
+            Id = group.Id,
+            GroupId = group.Id,
+            Text = group.Name,
+            Detail = group.Color,
+            X = pad,
+            Y = top,
+            W = inner,
+            H = 34
+        };
+        page.Glyphs.Add(header);
+        var cursor = top + header.H;
+        if (!open && group.Collapsed) return cursor;
+        cursor += 8;
+        var tileHeight = Math.Max(28, pill + 6);
+        cursor = PlaceWrap(page, group.Links, group.Id, null, pad, inner, tile, tileHeight, gap, cursor);
+        foreach (var sub in group.Subs)
+        {
+            page.Glyphs.Add(new VGlyph
+            {
+                Part = "sub",
+                Id = sub.Id,
+                GroupId = group.Id,
+                SubgroupId = sub.Id,
+                Text = sub.Name,
+                Detail = sub.Dot,
+                X = pad,
+                Y = cursor,
+                W = inner,
+                H = 26
+            });
+            cursor += 30;
+            if (sub.Collapsed) continue;
+            cursor = PlaceWrap(page, sub.Links, group.Id, sub.Id, pad, inner, tile, tileHeight, gap, cursor);
+        }
+        page.Glyphs.Add(new VGlyph
+        {
+            Part = "add",
+            Id = group.Id,
+            GroupId = group.Id,
+            Text = "Add New",
+            X = pad,
+            Y = cursor,
+            W = Math.Min(tile, inner),
+            H = 28
+        });
+        return cursor + 28;
+    }
+
+    private static int PlaceWrap(VPage page, List<VLink> links, string groupId, string? subId, int pad, int inner, int tile, int tileHeight, int gap, int top)
+    {
+        if (links.Count == 0) return top;
+        var cols = FlowLayout.Columns(inner, tile, gap);
+        for (var i = 0; i < links.Count; i++)
+        {
+            var spot = FlowLayout.Tile(i, cols, tile, tileHeight, gap);
+            var glyph = Link(links[i], groupId, subId, i, tileHeight - 6, tile);
+            glyph.X = pad + spot.X;
+            glyph.Y = top + spot.Y;
+            glyph.W = tile;
+            glyph.H = tileHeight;
+            page.Glyphs.Add(glyph);
+        }
+        return top + FlowLayout.BandHeight(links.Count, cols, tileHeight, gap) + gap;
     }
 
     public static IReadOnlyList<VGlyph> Cull(IReadOnlyList<VGlyph> glyphs, int scrollY, int viewHeight, int overscan = 48)
@@ -262,7 +374,9 @@ public static class VirtualBoard
             if (at >= 0)
             {
                 var header = headers[at];
-                groupIndex = x > header.X + header.W / 2 ? at + 1 : at;
+                groupIndex = header.W > 480
+                    ? (y > header.Y + header.H / 2 ? at + 1 : at)
+                    : (x > header.X + header.W / 2 ? at + 1 : at);
             }
         }
         return new DropSite(groupId, subgroup, bookmarkIndex, groupIndex);
@@ -288,7 +402,7 @@ public static class VirtualBoard
         var list = new List<VGroup>();
         foreach (var group in groups)
         {
-            var copy = new VGroup { Id = group.Id, Name = group.Name, Collapsed = group.Collapsed };
+            var copy = new VGroup { Id = group.Id, Name = group.Name, Color = group.Color, Collapsed = group.Collapsed, Flow = group.Flow };
             var named = group.Name.Contains(q, StringComparison.OrdinalIgnoreCase);
             if (named) copy.Links.AddRange(group.Links);
             else copy.Links.AddRange(group.Links.Where(link => Matches(link, q)));

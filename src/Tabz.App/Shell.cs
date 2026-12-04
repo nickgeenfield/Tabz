@@ -80,7 +80,7 @@ internal sealed class FaviconClient : IDisposable
 
     public FaviconClient()
     {
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Tabz/1.0");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Tabz/1.1");
     }
 
     public Image? Peek(string? url)

@@ -226,7 +226,7 @@ internal sealed class VirtualSurface : Control
         if (space != null)
         {
             foreach (var group in space.Groups.Where(g => _mode.OnlyGroupId == null || g.Id == _mode.OnlyGroupId))
-                groups.Add(Map(group, space.Folded));
+                groups.Add(Map(group, space.Folded, FlowRules.Shows(space.Flow, group.Flow, group.HoldColumn)));
         }
         var width = Math.Max(160, ClientSize.Width - _bar.Width);
         var appearance = _mode.Desk.Appearance;
@@ -256,9 +256,9 @@ internal sealed class VirtualSurface : Control
         Invalidate();
     }
 
-    private static VGroup Map(Group group, bool folded)
+    private static VGroup Map(Group group, bool folded, bool flow)
     {
-        var copy = new VGroup { Id = group.Id, Name = group.Name, Color = group.Color, Collapsed = folded || group.Collapsed };
+        var copy = new VGroup { Id = group.Id, Name = group.Name, Color = group.Color, Collapsed = folded || group.Collapsed, Flow = flow };
         foreach (var bookmark in group.Bookmarks) copy.Links.Add(MapLink(bookmark));
         foreach (var sub in group.Subgroups)
         {

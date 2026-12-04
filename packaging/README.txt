@@ -1,11 +1,11 @@
-Tabz Version 1.0
+Tabz Version 1.1
 Portable bookmark launchpad for 64-bit Windows. No installer.
 
 Unzip this folder anywhere and run Tabz.exe.
 
 Your board is stored in tabz-data.json beside Tabz.exe, unless you pick another file in Settings. Icons are cached in the favicons folder next to that file.
 
-The top bar runs left to right: the Tabz mark, sidebar toggle, collapse or expand all, space pills, search, view / edit / reorder / bulk (with a lock), theme, styling, import and backup, and the round + button.
+The top bar runs left to right: the Tabz mark, sidebar toggle, collapse or expand all, space pills, search, view / edit / reorder / bulk, Flow, and the lock, then theme, styling, import and backup, and the round + button.
 
 View opens a bookmark. Edit opens the editor and shows delete and add on group headers. Reorder drags groups, subgroups, and bookmarks. Bulk select shows a bar to move, highlight, or delete, with undo. The lock keeps the mode after one action. Unlocked, Tabz returns to view.
 
@@ -33,3 +33,9 @@ Shortcuts
 Web links open in your default browser. Open all on a group launches each web link from Tabz, in order. Email shortcuts open as mailto links.
 
 Main is permanent and cannot be deleted.
+
+Flow
+Right-click a group and tick Flow to wrap that group's bookmarks across the board. Right-click empty board space and tick Flow to wrap every group in the space. The Flow icon in the mode pill does the same for the current space. Untick either one to go back to columns. The choice is saved in tabz-data.json.
+
+Upgrading
+Close Tabz, including the tray icon, then replace Tabz.exe in the same folder. Keep tabz-data.json and the favicons folder beside it. Tabz reads the existing file. The first time a newer Tabz opens an older file it saves a copy next to it named like 2026.12.04 tabz-data before v1.1.json, then continues with your bookmarks.

@@ -1202,6 +1202,9 @@ internal static class Menus
     public static void Group(Control owner, Point point, Group group, IDesk desk)
     {
         var menu = CalmMenu.Create(desk.Theme);
+        var flow = new ToolStripMenuItem("Flow") { Checked = desk.GroupFlows(group.Id) };
+        flow.Click += (_, _) => desk.ToggleGroupFlow(group.Id);
+        menu.Items.Add(flow);
         menu.Items.Add(CalmMenu.Item("Rename", () => desk.RenameGroup(group.Id)));
         menu.Items.Add(CalmMenu.Item("New bookmark", () => desk.AddBookmark(group.Id, null)));
         menu.Items.Add(CalmMenu.Item("Paste bookmark", () => desk.PasteInto(group.Id, null)));

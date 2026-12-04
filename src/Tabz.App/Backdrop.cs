@@ -255,6 +255,9 @@ internal static class BackgroundActions
         menu.Items.Add(fit);
         menu.Items.Add(CalmMenu.Item("Clear background image", () => desk.ClearBackgroundImage()));
         menu.Items.Add(new ToolStripSeparator());
+        var flow = new ToolStripMenuItem("Flow") { Checked = desk.SpaceFlows() };
+        flow.Click += (_, _) => desk.ToggleSpaceFlow();
+        menu.Items.Add(flow);
         menu.Items.Add(CalmMenu.Item("New group", () => desk.NewGroup()));
         menu.Items.Add(CalmMenu.Item("New space", () => desk.NewSpace()));
         menu.Items.Add(CalmMenu.Item("Styling", () => desk.OpenStyling()));

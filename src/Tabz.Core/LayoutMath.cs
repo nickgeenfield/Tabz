@@ -176,9 +176,122 @@ public static class AboutCopy
     public const string Name = "Tabz";
     public const string Summary = "Portable desktop bookmark launchpad for Windows.";
     public const string Copyright = "© 2026 N E Greenfield";
-    public const string VersionLine = "Version 1.0";
-    public const string InformationalVersion = "1.0";
-    public const string AssemblyVersion = "1.0.0.0";
+    public const string VersionLine = "Version 1.1";
+    public const string InformationalVersion = "1.1";
+    public const string AssemblyVersion = "1.1.0.0";
+}
+
+public static class FlowLayout
+{
+    public static int Columns(int innerWidth, int tileWidth, int gap)
+    {
+        var width = Math.Max(1, tileWidth);
+        var spacing = Math.Max(0, gap);
+        var available = Math.Max(width, innerWidth);
+        var cols = Math.Max(1, (available + spacing) / (width + spacing));
+        while (cols > 1 && cols * width + (cols - 1) * spacing > available)
+            cols--;
+        return cols;
+    }
+
+    public static (int X, int Y) Tile(int index, int columns, int tileWidth, int tileHeight, int gap)
+    {
+        var cols = Math.Max(1, columns);
+        var column = index % cols;
+        var row = index / cols;
+        return (column * (tileWidth + gap), row * (tileHeight + gap));
+    }
+
+    public static int BandHeight(int count, int columns, int tileHeight, int gap)
+    {
+        if (count <= 0) return 0;
+        var cols = Math.Max(1, columns);
+        var rows = (count + cols - 1) / cols;
+        return rows * tileHeight + Math.Max(0, rows - 1) * gap;
+    }
+}
+
+public static class FlowRules
+{
+    public static bool Shows(bool spaceFlow, bool groupFlow, bool holdColumn) =>
+        groupFlow || (spaceFlow && !holdColumn);
+
+    public static (bool Flow, bool HoldColumn) ToggleGroup(bool spaceFlow, bool groupFlow, bool holdColumn)
+    {
+        if (Shows(spaceFlow, groupFlow, holdColumn))
+            return (false, spaceFlow);
+        return (true, false);
+    }
+}
+
+public static class SectionDefaults
+{
+    public static void Appearance(AppearanceSettings target)
+    {
+        var fresh = AppearanceSettings.CreateDefault();
+        target.Theme = fresh.Theme;
+        target.FontId = fresh.FontId;
+    }
+
+    public static void Bookmarks(AppearanceSettings target)
+    {
+        var fresh = AppearanceSettings.CreateDefault();
+        target.Density = fresh.Density;
+        target.Corners = fresh.Corners;
+        target.Background = fresh.Background;
+        target.BackgroundPreset = fresh.BackgroundPreset;
+        target.GradientPreset = fresh.GradientPreset;
+        target.BackgroundImagePath = fresh.BackgroundImagePath;
+        target.ImageFit = fresh.ImageFit;
+    }
+
+    public static void Groups(AppearanceSettings target)
+    {
+        var fresh = AppearanceSettings.CreateDefault();
+        target.TitleStyle = fresh.TitleStyle;
+        target.Surface = fresh.Surface;
+        target.Columns = fresh.Columns;
+        target.ColumnCount = fresh.ColumnCount;
+        target.FixedColumnWidth = fresh.FixedColumnWidth;
+        target.ColumnGap = fresh.ColumnGap;
+        target.Icons = fresh.Icons;
+        target.ShowCopyButtons = fresh.ShowCopyButtons;
+        target.ReducedMotion = fresh.ReducedMotion;
+        target.Monochrome = fresh.Monochrome;
+        target.Animations = fresh.Animations;
+    }
+
+    public static void Window(AppSettings target)
+    {
+        var fresh = new AppSettings();
+        target.Layout = fresh.Layout;
+        target.MinimizeToTray = fresh.MinimizeToTray;
+        target.SearchAllSpaces = fresh.SearchAllSpaces;
+    }
+
+    public static void Backup(AppSettings target)
+    {
+        target.DropboxBackupEnabled = false;
+        target.DropboxBackupFolder = null;
+    }
+}
+
+public static class UpgradeBackup
+{
+    public const string ReleaseLabel = "1.1";
+
+    public static string FileName(DateTime day) =>
+        day.ToString("yyyy.MM.dd") + " tabz-data before v" + ReleaseLabel + ".json";
+
+    public static string SaveOriginal(string dataPath, string original, DateTime localNow)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(dataPath)) ?? Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, FileName(localNow));
+        if (!File.Exists(path))
+            File.WriteAllText(path, original);
+        return path;
+    }
 }
 
 public static class BookmarkIcons

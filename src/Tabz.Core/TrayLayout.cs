@@ -21,7 +21,7 @@ public static class ModeTrayLayout
     public const int Segment = 32;
     public const int Gap = 2;
     public const int Pad = 6;
-    public static readonly string[] Order = ["view", "edit", "reorder", "select", "lock"];
+    public static readonly string[] Order = ["view", "edit", "reorder", "select", "flow", "lock"];
 
     public static string ModeId(WorkMode mode) => mode switch
     {
@@ -31,7 +31,7 @@ public static class ModeTrayLayout
         _ => "view"
     };
 
-    public static ModeTrayPlan Compose(bool dark, WorkMode mode, bool locked)
+    public static ModeTrayPlan Compose(bool dark, WorkMode mode, bool locked, bool flow = false)
     {
         var segments = new List<ModeSegmentPlan>();
         var pills = new List<Box>();
@@ -39,7 +39,7 @@ public static class ModeTrayLayout
         for (var i = 0; i < Order.Length; i++)
         {
             var id = Order[i];
-            var active = id == "lock" ? locked : id == selected;
+            var active = id == "lock" ? locked : id == "flow" ? flow : id == selected;
             var bounds = new Box(Pad + i * (Segment + Gap), Pad, Segment, Segment);
             segments.Add(new ModeSegmentPlan(id, bounds, active, active ? 1f : ModeChrome.InactiveOpacity));
             if (active)
@@ -71,8 +71,8 @@ public static class ModeTrayLayout
         return null;
     }
 
-    public static bool NeedsRepaint(WorkMode beforeMode, bool beforeLock, WorkMode afterMode, bool afterLock) =>
-        beforeMode != afterMode || beforeLock != afterLock;
+    public static bool NeedsRepaint(WorkMode beforeMode, bool beforeLock, WorkMode afterMode, bool afterLock, bool beforeFlow = false, bool afterFlow = false) =>
+        beforeMode != afterMode || beforeLock != afterLock || beforeFlow != afterFlow;
 }
 
 public readonly record struct SpaceChipPlan(string Id, Box Bounds, bool Active, bool DropTarget);

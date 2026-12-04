@@ -80,6 +80,7 @@ internal sealed class MainForm : Form, IDesk
         _top.ToggleLayout += ToggleLayout;
         _top.ModePicked += PickMode;
         _top.ToggleLock += () => { _session.ToggleLock(); RefreshBoard(); };
+        _top.ToggleFlow += ToggleSpaceFlow;
         _top.QueryChanged += text => { _query = text ?? ""; RefreshBoard(); };
         _top.QueryDismissed += () => DismissSearch();
         _top.CycleTheme += CycleTheme;
@@ -283,6 +284,22 @@ internal sealed class MainForm : Form, IDesk
 
     public void MoveGroupOntoSpace(string groupId, string spaceId) =>
         Finish(_library.MoveGroupToSpace(groupId, spaceId, int.MaxValue));
+
+    public bool GroupFlows(string groupId)
+    {
+        var hit = Catalog.FindGroup(_library.Document, groupId);
+        return hit != null && FlowRules.Shows(hit.Value.Space.Flow, hit.Value.Group.Flow, hit.Value.Group.HoldColumn);
+    }
+
+    public bool SpaceFlows()
+    {
+        var space = _library.Document.Spaces.FirstOrDefault(s => s.Id == ActiveId());
+        return space?.Flow == true;
+    }
+
+    public void ToggleGroupFlow(string groupId) => Finish(_library.ToggleGroupFlow(groupId));
+
+    public void ToggleSpaceFlow() => Finish(_library.ToggleSpaceFlow(ActiveId()));
 
     public void DropGroup(string groupId, int index)
     {

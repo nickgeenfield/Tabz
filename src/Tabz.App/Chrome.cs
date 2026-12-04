@@ -265,10 +265,12 @@ internal sealed class ModeStrip : Control
     private Palette? _theme;
     private WorkMode _mode = WorkMode.View;
     private bool _locked;
+    private bool _flow;
     private ModeTrayPlan _plan = ModeTrayLayout.Compose(false, WorkMode.View, false);
 
     public event Action<WorkMode>? ModePicked;
     public event Action? ToggleLock;
+    public event Action? ToggleFlow;
 
     public ModeStrip()
     {
@@ -278,13 +280,14 @@ internal sealed class ModeStrip : Control
         _tips.SetToolTip(this, "View mode — click bookmarks to open");
     }
 
-    public void Apply(Palette theme, WorkMode mode, bool locked)
+    public void Apply(Palette theme, WorkMode mode, bool locked, bool flow)
     {
-        var repaint = _theme != theme || ModeTrayLayout.NeedsRepaint(_mode, _locked, mode, locked);
+        var repaint = _theme != theme || ModeTrayLayout.NeedsRepaint(_mode, _locked, mode, locked, _flow, flow);
         _theme = theme;
         _mode = mode;
         _locked = locked;
-        _plan = ModeTrayLayout.Compose(theme.Dark, mode, locked);
+        _flow = flow;
+        _plan = ModeTrayLayout.Compose(theme.Dark, mode, locked, flow);
         Size = new Size(_plan.Tray.Width, _plan.Tray.Height);
         if (repaint) Invalidate();
     }
@@ -297,6 +300,7 @@ internal sealed class ModeStrip : Control
             "edit" => "Edit mode — click any bookmark or group to edit",
             "reorder" => "Reorder mode — drag groups or bookmarks to rearrange",
             "select" => "Bulk select — select multiple bookmarks to highlight, move, or delete",
+            "flow" => "Flow",
             "lock" => "Lock current mode (stay in mode after each action)",
             "view" => "View mode — click bookmarks to open",
             _ => ""
@@ -309,6 +313,7 @@ internal sealed class ModeStrip : Control
         if (e.Button != MouseButtons.Left) return;
         var id = ModeTrayLayout.Hit(_plan, e.X, e.Y);
         if (id == "lock") ToggleLock?.Invoke();
+        else if (id == "flow") ToggleFlow?.Invoke();
         else if (id == "edit") ModePicked?.Invoke(WorkMode.Edit);
         else if (id == "reorder") ModePicked?.Invoke(WorkMode.Reorder);
         else if (id == "select") ModePicked?.Invoke(WorkMode.Bulk);
@@ -339,6 +344,7 @@ internal sealed class ModeStrip : Control
                 "edit" => "edit",
                 "reorder" => "reorder",
                 "select" => "select",
+                "flow" => "flow",
                 "lock" => _locked ? "lock_closed" : "lock_open",
                 _ => "view"
             };
@@ -434,6 +440,7 @@ internal sealed class TopBar : Panel
         _scrollRight.Click += (_, _) => NudgeSpaces(140);
         _modes.ModePicked += mode => ModePicked?.Invoke(mode);
         _modes.ToggleLock += () => ToggleLock?.Invoke();
+        _modes.ToggleFlow += () => ToggleFlow?.Invoke();
         _themeButton.Click += (_, _) => CycleTheme?.Invoke();
         _style.Click += (_, _) => OpenStyle?.Invoke();
         _data.Click += (_, _) => OpenData?.Invoke();
@@ -478,6 +485,7 @@ internal sealed class TopBar : Panel
     public event Action? ToggleLayout;
     public event Action<WorkMode>? ModePicked;
     public event Action? ToggleLock;
+    public event Action? ToggleFlow;
     public event Action<string>? QueryChanged;
     public event Action? QueryDismissed;
     public event Action? CycleTheme;
@@ -513,7 +521,7 @@ internal sealed class TopBar : Panel
         _sidebar.Active = library.Document.Settings.Layout == DesktopLayout.Sidebar;
         _sidebar.Art = "sidebar";
         _collapse.Art = collapsed ? "expand_all" : "collapse_all";
-        _modes.Apply(theme, session.Mode, session.Locked);
+        _modes.Apply(theme, session.Mode, session.Locked, space?.Flow == true);
         _style.Art = "styling";
         _themeButton.Art = "theme";
         _data.Art = "import";

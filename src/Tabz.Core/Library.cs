@@ -35,9 +35,15 @@ public sealed class Library
         {
             try
             {
-                var parsed = DocumentJson.Parse(File.ReadAllText(dataPath));
+                var raw = File.ReadAllText(dataPath);
+                var parsed = DocumentJson.Parse(raw);
+                var migrating = parsed.Version < DocumentJson.CurrentVersion;
+                if (migrating)
+                    UpgradeBackup.SaveOriginal(dataPath, raw, DateTime.Now);
                 DocumentJson.EnsureInvariants(parsed);
-                return new Library(appDirectory, dataPath, parsed);
+                var opened = new Library(appDirectory, dataPath, parsed);
+                if (migrating) opened.Persist();
+                return opened;
             }
             catch (Exception)
             {
@@ -229,6 +235,37 @@ public sealed class Library
             ? "Moved group"
             : "Moved group \"" + hit.Value.Group.Name + "\" to " + space.Name;
         var changed = Change(label, () => Arrange.MoveGroup(Document, groupId, spaceId, index));
+        if (!changed) return OpResult.Nope();
+        return OpResult.Done();
+    }
+
+    public OpResult ToggleGroupFlow(string groupId)
+    {
+        var hit = Catalog.FindGroup(Document, groupId);
+        if (hit == null) return OpResult.Fail("That group is no longer there.");
+        var changed = Change("Flow", () =>
+        {
+            var next = FlowRules.ToggleGroup(hit.Value.Space.Flow, hit.Value.Group.Flow, hit.Value.Group.HoldColumn);
+            hit.Value.Group.Flow = next.Flow;
+            hit.Value.Group.HoldColumn = next.HoldColumn;
+        });
+        if (!changed) return OpResult.Nope();
+        return OpResult.Done();
+    }
+
+    public OpResult ToggleSpaceFlow(string spaceId)
+    {
+        var space = Catalog.FindSpace(Document, spaceId);
+        if (space == null) return OpResult.Fail("That space is no longer there.");
+        var changed = Change(space.Flow ? "Columns" : "Flow", () =>
+        {
+            space.Flow = !space.Flow;
+            if (space.Flow)
+            {
+                foreach (var group in space.Groups)
+                    group.HoldColumn = false;
+            }
+        });
         if (!changed) return OpResult.Nope();
         return OpResult.Done();
     }

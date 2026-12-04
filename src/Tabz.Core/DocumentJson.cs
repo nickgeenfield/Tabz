@@ -5,7 +5,7 @@ namespace Tabz;
 
 public static class DocumentJson
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     public static readonly JsonSerializerOptions Options = new()
     {
