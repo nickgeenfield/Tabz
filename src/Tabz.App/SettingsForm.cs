@@ -23,7 +23,7 @@ internal sealed class SettingsForm : Form
         BackColor = SettingsPaint.Panel(theme.Dark);
         Font = new Font(theme.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
         AppIcons.Apply(this);
-        var scroll = new Panel { AutoScroll = true, BackColor = SettingsPaint.Panel(theme.Dark) };
+        var scroll = new VerticalSettingsPanel { BackColor = SettingsPaint.Panel(theme.Dark) };
         _scroll = scroll;
         _wheel = new SettingsWheelFilter(this, scroll);
         var about = new AboutCard(theme);
@@ -355,7 +355,7 @@ internal sealed class SettingsForm : Form
         };
         Host.Controls.Add(status);
         if (_card != null) _card.Close(y);
-        var close = new QuietButton { Label = "Close", Primary = true, Theme = theme, DialogResult = DialogResult.OK, Width = 100, Height = 34 };
+        var close = new QuietButton { Label = "Close", Primary = true, Outlined = true, ShowTick = false, Theme = theme, DialogResult = DialogResult.OK, Width = 112, Height = 36 };
         Controls.Add(close);
         void PlaceChrome()
         {
@@ -496,7 +496,9 @@ internal sealed class SettingsForm : Form
         var margin = SettingsCards.Scale(scale, SettingsCards.Margin);
         var gap = SettingsCards.Scale(scale, SettingsCards.Gap);
         var scroll = _cards[0].Parent;
-        var width = Math.Max(SettingsCards.Scale(scale, 280), (scroll?.ClientSize.Width ?? 640) - margin * 2);
+        var client = scroll?.ClientSize.Width ?? 640;
+        var barVisible = scroll is ScrollableControl scrollable && scrollable.VerticalScroll.Visible;
+        var width = Math.Max(SettingsCards.Scale(scale, 160), SettingsScroll.ContentWidth(client, margin, SystemInformation.VerticalScrollBarWidth, barVisible));
         var top = margin;
         foreach (var card in _cards)
         {
@@ -508,6 +510,8 @@ internal sealed class SettingsForm : Form
         {
             panel.AutoScrollMinSize = new Size(0, top + margin);
             panel.HorizontalScroll.Enabled = false;
+            if (panel is VerticalSettingsPanel vertical)
+                vertical.LockHorizontal();
         }
     }
 
@@ -584,6 +588,50 @@ internal sealed class SettingsForm : Form
             x += 140;
         }
         return y + 48;
+    }
+}
+
+internal sealed class VerticalSettingsPanel : Panel
+{
+    private bool _clamping;
+
+    public VerticalSettingsPanel()
+    {
+        AutoScroll = true;
+        HorizontalScroll.Enabled = false;
+    }
+
+    public void LockHorizontal()
+    {
+        if (_clamping) return;
+        _clamping = true;
+        try
+        {
+            var limit = Math.Max(0, ClientSize.Width);
+            foreach (Control child in Controls)
+            {
+                if (child.Right > limit && child.Left >= 0 && child.Left < limit)
+                    child.Width = Math.Max(40, limit - child.Left);
+            }
+            HorizontalScroll.Enabled = false;
+            Native.HideHorizontalBar(this);
+        }
+        finally
+        {
+            _clamping = false;
+        }
+    }
+
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        base.OnLayout(levent);
+        LockHorizontal();
+    }
+
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        LockHorizontal();
     }
 }
 

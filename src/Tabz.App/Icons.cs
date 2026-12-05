@@ -27,7 +27,8 @@ internal enum IconKind
     File,
     Folder,
     Mail,
-    Check
+    Check,
+    Tick
 }
 
 internal static class Icons
@@ -244,6 +245,14 @@ internal static class Icons
                     new PointF(l + w * 0.24f, cy),
                     new PointF(l + w * 0.42f, t + h * 0.68f),
                     new PointF(l + w * 0.76f, t + h * 0.32f)
+                });
+                break;
+            case IconKind.Tick:
+                g.DrawLines(pen, new[]
+                {
+                    new PointF(l + w * 0.16f, cy),
+                    new PointF(l + w * 0.40f, t + h * 0.74f),
+                    new PointF(l + w * 0.86f, t + h * 0.22f)
                 });
                 break;
         }

@@ -34,6 +34,7 @@ internal sealed class MainForm : Form, IDesk
 
     public MainForm(Library library)
     {
+        LiveAccent.Start();
         _library = library;
         _wheel = new WheelRouter(this);
         Application.AddMessageFilter(_wheel);
@@ -479,6 +480,13 @@ internal sealed class MainForm : Form, IDesk
         base.OnDpiChanged(e);
         _appearanceKey = "";
         OnLibraryChanged(false);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == LiveAccent.ColorizationChanged)
+            LiveAccent.Refresh();
+        base.WndProc(ref m);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

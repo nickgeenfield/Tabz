@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace Tabz.App;
 
@@ -67,6 +68,103 @@ internal static class Native
         if (box.IsHandleCreated) Apply();
         else box.HandleCreated += (_, _) => Apply();
     }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetColorizationColor(out uint color, out bool opaque);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowScrollBar(IntPtr hWnd, int bar, bool show);
+
+    public static void HideHorizontalBar(Control control)
+    {
+        if (!OperatingSystem.IsWindows() || !control.IsHandleCreated) return;
+        try { ShowScrollBar(control.Handle, 0, false); }
+        catch
+        {
+            // The bar stays hidden by the layout when the host has no scrollbar API.
+        }
+    }
+
+    public static bool TryColorization(out uint color)
+    {
+        color = 0;
+        if (!OperatingSystem.IsWindows()) return false;
+        try { return DwmGetColorizationColor(out color, out _) == 0; }
+        catch { return false; }
+    }
+}
+
+internal static class LiveAccent
+{
+    private static readonly List<Control> Watchers = new();
+    public static Color Color { get; private set; } = Color.FromArgb(AccentRgb.Fallback.R, AccentRgb.Fallback.G, AccentRgb.Fallback.B);
+    private static bool _started;
+
+    public static void Start()
+    {
+        if (_started) return;
+        _started = true;
+        Refresh();
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            SystemEvents.UserPreferenceChanged += (_, _) => Refresh();
+        }
+        catch
+        {
+            // Accent stays on the last colour we read.
+        }
+    }
+
+    public static void Watch(Control control)
+    {
+        if (Watchers.Contains(control)) return;
+        Watchers.Add(control);
+        control.Disposed += (_, _) => Watchers.Remove(control);
+        Start();
+    }
+
+    public static void Refresh()
+    {
+        var next = Read();
+        var color = Color.FromArgb(next.R, next.G, next.B);
+        if (color.ToArgb() == Color.ToArgb()) return;
+        Color = color;
+        foreach (var control in Watchers.ToArray())
+        {
+            if (!control.IsDisposed) control.Invalidate();
+        }
+    }
+
+    public static AccentRgb Read()
+    {
+        int? registry = null;
+        uint? colorization = null;
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "AccentColor", null) is int raw)
+                    registry = raw;
+            }
+            catch
+            {
+                registry = null;
+            }
+            try
+            {
+                if (Native.TryColorization(out var packed))
+                    colorization = packed;
+            }
+            catch
+            {
+                colorization = null;
+            }
+        }
+        return WindowsAccent.Resolve(registry, colorization);
+    }
+
+    public const int ColorizationChanged = 0x0320;
 }
 
 internal sealed class FaviconClient : IDisposable
@@ -80,7 +178,7 @@ internal sealed class FaviconClient : IDisposable
 
     public FaviconClient()
     {
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Tabz/1.1");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Tabz/1.5");
     }
 
     public Image? Peek(string? url)

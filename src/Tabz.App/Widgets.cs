@@ -91,7 +91,7 @@ internal class QuietButton : Control, IButtonControl
 
     public QuietButton()
     {
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable | ControlStyles.Opaque, true);
         Cursor = Cursors.Hand;
         TabStop = false;
         Height = 32;
@@ -104,6 +104,19 @@ internal class QuietButton : Control, IButtonControl
     public bool Bare { get; set; }
     public float IconOpacity { get; set; } = 1f;
     public bool Primary { get; set; }
+    private bool _outlined;
+    public bool Outlined
+    {
+        get => _outlined;
+        set
+        {
+            if (_outlined == value) return;
+            _outlined = value;
+            if (value) LiveAccent.Watch(this);
+            Invalidate();
+        }
+    }
+    public bool ShowTick { get; set; } = true;
     private bool _active;
     public bool Active
     {
@@ -177,18 +190,49 @@ internal class QuietButton : Control, IButtonControl
         if (form != null) form.DialogResult = DialogResult;
     }
 
+    protected override void OnParentChanged(EventArgs e)
+    {
+        base.OnParentChanged(e);
+        if (Parent != null) BackColor = Parent.BackColor;
+    }
+
+    protected override void OnParentBackColorChanged(EventArgs e)
+    {
+        base.OnParentBackColorChanged(e);
+        if (Parent != null) BackColor = Parent.BackColor;
+        Invalidate();
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        var page = Parent?.BackColor ?? Theme?.Page ?? SystemColors.Control;
+        e.Graphics.SmoothingMode = SmoothingMode.None;
+        using var brush = new SolidBrush(page);
+        e.Graphics.FillRectangle(brush, ClientRectangle);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var theme = Theme;
         var g = e.Graphics;
+        var page = Parent?.BackColor ?? theme?.Page ?? SystemColors.Control;
+        g.SmoothingMode = SmoothingMode.None;
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        using (var wash = new SolidBrush(page))
+            g.FillRectangle(wash, ClientRectangle);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         if (Bare)
         {
             DrawIcon(g, theme, OpacityInk(theme?.Ink ?? SystemColors.ControlText));
             return;
         }
-        var page = theme?.Page ?? SystemColors.Control;
-        g.Clear(Parent?.BackColor ?? page);
+        if (Outlined)
+        {
+            PaintOutlined(g, theme);
+            return;
+        }
         var fill = page;
         var border = theme?.Line ?? SystemColors.ControlDark;
         var ink = theme?.Ink ?? SystemColors.ControlText;
@@ -226,21 +270,49 @@ internal class QuietButton : Control, IButtonControl
         DrawIcon(g, theme, OpacityInk(ink));
     }
 
+    private void PaintOutlined(Graphics g, Palette? theme)
+    {
+        var dark = theme?.Dark ?? false;
+        var accent = LiveAccent.Color;
+        var face = AccentChrome.Face(dark, _hover, _down, new AccentRgb(accent.R, accent.G, accent.B));
+        var fill = Color.FromArgb(face.R, face.G, face.B);
+        var inkRgb = AccentChrome.Text(dark);
+        var ink = Color.FromArgb(inkRgb.R, inkRgb.G, inkRgb.B);
+        var rect = new RectangleF(1.25f, 1.25f, Math.Max(2f, Width - 2.5f), Math.Max(2f, Height - 2.5f));
+        var radius = rect.Height / 2f;
+        using var path = Geo.Round(rect, radius);
+        using var brush = new SolidBrush(fill);
+        using var pen = new Pen(accent, 2f)
+        {
+            Alignment = PenAlignment.Inset,
+            LineJoin = LineJoin.Round,
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round
+        };
+        g.FillPath(brush, path);
+        g.DrawPath(pen, path);
+        if (ShowTick)
+            DrawIcon(g, theme, ink, IconKind.Tick, accent);
+        else
+            DrawIcon(g, theme, ink);
+    }
+
     private Color OpacityInk(Color ink)
     {
         var alpha = (int)Math.Clamp(IconOpacity * 255f, 0, 255);
         return Color.FromArgb(alpha, ink);
     }
 
-    private void DrawIcon(Graphics g, Palette? theme, Color ink)
+    private void DrawIcon(Graphics g, Palette? theme, Color ink, IconKind? iconOverride = null, Color? iconInk = null)
     {
         var font = theme?.Ui ?? Font;
+        var kind = iconOverride ?? Icon;
         var textWidth = Label.Length == 0 ? 0 : Ui.Measure(Label, font);
-        var icon = Icon == IconKind.None && string.IsNullOrEmpty(Art) ? 0 : 20;
+        var icon = kind == IconKind.None && string.IsNullOrEmpty(Art) ? 0 : 20;
         var gap = Label.Length > 0 && icon > 0 ? 6 : 0;
         var total = icon + gap + textWidth;
-        var x = AlignLeft ? 12 : Math.Max(8, (Width - total) / 2);
-        var art = string.IsNullOrEmpty(Art) || theme == null ? null : ToolbarArt.Get(Art, theme.Dark);
+        var x = AlignLeft ? 12 : Math.Max(10, (Width - total) / 2);
+        var art = iconOverride != null || string.IsNullOrEmpty(Art) || theme == null ? null : ToolbarArt.Get(Art, theme.Dark);
         if (art != null)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
@@ -251,11 +323,24 @@ internal class QuietButton : Control, IButtonControl
         }
         else if (icon > 0)
         {
-            Icons.Draw(g, new Rectangle(x, (Height - 16) / 2, 16, 16), Icon, ink, 1.6f);
+            Icons.Draw(g, new Rectangle(x, (Height - 16) / 2, 16, 16), kind, iconInk ?? ink, kind == IconKind.Tick ? 2.2f : 1.6f);
             x += icon + gap;
         }
         if (Label.Length > 0)
-            TextRenderer.DrawText(g, Label, font, new Rectangle(x, 0, Math.Max(10, Width - x - 6), Height), ink, Ui.TextFlags);
+            DrawLabel(g, Label, font, new RectangleF(x, 2, Math.Max(10, Width - x - 10), Math.Max(10, Height - 4)), ink);
+    }
+
+    private static void DrawLabel(Graphics g, string text, Font font, RectangleF bounds, Color ink)
+    {
+        using var brush = new SolidBrush(ink);
+        using var format = new StringFormat(StringFormat.GenericTypographic)
+        {
+            Alignment = StringAlignment.Near,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisCharacter,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+        g.DrawString(text, font, brush, bounds, format);
     }
 }
 

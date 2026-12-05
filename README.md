@@ -1,9 +1,9 @@
-# Tabz 1.4
+# Tabz 1.5
 
 Portable bookmark launchpad for Windows. .NET 8 WinForms. No installer.
 
 **Author:** Nick Greenfield  
-**Version:** 1.4  
+**Version:** 1.5  
 **Licence:** GPL-3.0-or-later
 
 ## What it does
@@ -15,15 +15,16 @@ Portable bookmark launchpad for Windows. .NET 8 WinForms. No installer.
 5. Right-click a bookmark or a group and choose **Colour** to set a colour blob, or **No colour**. The same blobs stay in Rename.
 6. Website bookmarks can show **favicons**, or plain glyphs. Files, folders, and email shortcuts are first-class bookmarks.
 7. **Dropbox backup** can mirror `tabz-data.json` and keep 30 days of dated snapshots.
-8. **Settings** uses one card per section (appearance, bookmarks, groups, window, backup, data). Each card has a reset icon that restores only that section. Light and dark themes are both supported.
+8. **Settings** uses one card per section (appearance, bookmarks, groups, window, backup, data). Each card has a reset icon that restores only that section. Light and dark themes are both supported. The panel scrolls vertically.
+9. **Add Bookmark** asks for the link type first, then the address, then the title. Placeholder text is dimmed, and it changes with the link type. A file or folder with an empty title takes its name from the path. **Save Bookmark**, **Create Bookmark**, and the Settings **Close** button are outlined pills in the Windows accent colour, with grey text.
 
 ## Install
 
-1. Download `Tabz.exe` (or unzip `Tabz-v1.4.zip`, which contains `Tabz.exe` and a short `README.txt`).
+1. Download `Tabz.exe` (or unzip `Tabz-v1.5.zip`, which contains `Tabz.exe` and a short `README.txt`).
 2. Put `Tabz.exe` in any folder and run it. There is no installer.
 3. The board is stored in `tabz-data.json` beside `Tabz.exe`. Favicons are cached in `favicons/` next to that file.
 
-`Tabz-v1.4.zip` is 66,293,387 bytes. SHA-256 `2a0031ed9274f308d03c6a04a554ff94b13f1f1468c2f2b4cfe13a6a13a26ab5`.
+`Tabz-v1.5.zip` is 66,298,671 bytes. SHA-256 `9fb0b821ae21d18b13cecaa5a8c196e0a3c7eba58403a39479fdedbdac24efaf`.
 
 ## Upgrade
 

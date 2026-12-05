@@ -163,8 +163,8 @@ public static class AboutPlacement
         var cardW = S(268);
         var cardH = S(196);
         var card = new Box(Math.Max(margin, clientWidth - margin - cardW), margin, cardW, cardH);
-        var closeW = S(100);
-        var closeH = S(34);
+        var closeW = S(120);
+        var closeH = S(36);
         var scroll = new Box(0, 0, Math.Max(S(320), card.Left - S(12)), Math.Max(S(200), clientHeight));
         var close = new Box(Math.Max(margin, scroll.Right - margin - closeW), Math.Max(margin, clientHeight - margin - closeH), closeW, closeH);
         return new AboutChrome(scroll, card, close);
@@ -176,9 +176,9 @@ public static class AboutCopy
     public const string Name = "Tabz";
     public const string Summary = "Portable desktop bookmark launchpad for Windows.";
     public const string Copyright = "© 2026 N E Greenfield";
-    public const string VersionLine = "Version 1.4";
-    public const string InformationalVersion = "1.4";
-    public const string AssemblyVersion = "1.4.0.0";
+    public const string VersionLine = "Version 1.5";
+    public const string InformationalVersion = "1.5";
+    public const string AssemblyVersion = "1.5.0.0";
 }
 
 public readonly record struct ResetArrowMark(
@@ -452,7 +452,19 @@ public readonly record struct DialogSlot(string Name, Box Bounds);
 
 public static class BookmarkDialogLayout
 {
-    public static IReadOnlyList<DialogSlot> Measure(float scale, int clientWidth, DialogField field)
+    public static int ErrorHeight(float scale, int width, string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return 0;
+        var factor = scale < 1f ? 1f : scale;
+        var inner = Math.Max(40, width);
+        var perLine = Math.Max(8, (int)(inner / (6.1f * factor)));
+        var line = Math.Max(16, (int)Math.Ceiling(20 * factor));
+        var lines = (int)Math.Ceiling(message.Trim().Length / (double)perLine);
+        lines = Math.Clamp(lines, 1, 4);
+        return lines * line;
+    }
+
+    public static IReadOnlyList<DialogSlot> Measure(float scale, int clientWidth, DialogField field, string? error = null)
     {
         var factor = scale < 1f ? 1f : scale;
         int S(int value) => Math.Max(1, (int)Math.Round(value * factor));
@@ -473,7 +485,11 @@ public static class BookmarkDialogLayout
             y += height + gap;
         }
 
+        var errorHeight = ErrorHeight(scale, width, error);
+        if (errorHeight > 0)
+            Full("error", errorHeight);
         Full("subtitle", S(18));
+        Full("kindLabel", S(20));
         Full("segment", S(36));
         Full("addressLabel", S(20));
         if (field == DialogField.File)
@@ -496,27 +512,6 @@ public static class BookmarkDialogLayout
 
         Full("titleLabel", S(20));
         Full("title", S(40));
-        Full("kindLabel", S(20));
-        Line("kind", S(32), pad, Math.Min(width, S(240)));
-        y += S(32) + gap;
-
-        var swatch = S(22);
-        var swatchGap = S(8);
-        var colors = 9;
-        var rowWidth = colors * swatch + (colors - 1) * swatchGap;
-        var sx = pad;
-        if (rowWidth > width)
-        {
-            swatch = Math.Max(S(16), (width - (colors - 1) * swatchGap) / colors);
-            rowWidth = colors * swatch + (colors - 1) * swatchGap;
-        }
-        for (var i = 0; i < colors; i++)
-        {
-            Line("swatch" + i, swatch, sx, swatch);
-            sx += swatch + swatchGap;
-        }
-        y += swatch + gap;
-
         Full("copy", S(28));
         Full("space", S(32));
         var plus = S(36);

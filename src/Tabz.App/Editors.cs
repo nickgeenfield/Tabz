@@ -1,29 +1,67 @@
 namespace Tabz.App;
 
+internal sealed class CueTextBox : TextBox
+{
+    public string CueText { get; set; } = "";
+    public Color CueColor { get; set; } = Color.FromArgb(168, 174, 182);
+
+    public void SetCue(string text)
+    {
+        CueText = text ?? "";
+        Invalidate();
+    }
+
+    protected override void OnTextChanged(EventArgs e)
+    {
+        base.OnTextChanged(e);
+        Invalidate();
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == 0x000F && TextLength == 0 && CueText.Length > 0)
+            PaintCue();
+    }
+
+    private void PaintCue()
+    {
+        using var g = CreateGraphics();
+        var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+        flags |= Multiline ? TextFormatFlags.Top | TextFormatFlags.WordBreak : TextFormatFlags.VerticalCenter;
+        var rect = ClientRectangle;
+        if (rect.Width > 4) rect.Width -= 2;
+        TextRenderer.DrawText(g, CueText, Font, rect, CueColor, BackColor, flags);
+    }
+}
+
 internal sealed class TextField : Panel
 {
-    public TextBox Box { get; }
+    public CueTextBox Box { get; }
 
     public TextField(Palette theme, string cue, bool multiline = false)
     {
         Height = multiline ? 72 : 40;
         AutoScroll = false;
         BackColor = theme.Input;
-        Box = new TextBox
+        Box = new CueTextBox
         {
             BorderStyle = BorderStyle.None,
             BackColor = theme.Input,
             ForeColor = theme.Ink,
+            CueText = cue,
+            CueColor = theme.Faint,
             Multiline = multiline,
             ScrollBars = multiline ? ScrollBars.Vertical : ScrollBars.None
         };
         Controls.Add(Box);
-        Native.Cue(Box, cue);
         Resize += (_, _) =>
         {
             Box.SetBounds(8, 8, Math.Max(8, Width - 16), Math.Max(16, Height - 14));
         };
     }
+
+    public void SetCue(string cue) => Box.SetCue(cue);
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -279,6 +317,8 @@ internal sealed class BookmarkEditor : Form
     private readonly ComboBox _highlightList;
     private readonly QuietButton? _deleteButton;
     private string? _highlight;
+    private string? _autoTitle;
+    private bool _applyingTitle;
     private bool _makingGroup;
     private bool _uiReady;
 
@@ -311,13 +351,13 @@ internal sealed class BookmarkEditor : Form
         {
             _highlight = _highlightList.SelectedIndex <= 0 ? null : new[] { "blue", "red", "green", "yellow", "purple", "orange" }[_highlightList.SelectedIndex - 1];
         };
-        _title = new TextField(theme, "Gmail");
+        _title = new TextField(theme, BookmarkCues.Title(BookmarkKind.Web));
         _kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
-        _kind.Items.AddRange(new object[] { "Website", "File", "Email" });
-        _url = new TextField(theme, "https://");
-        _path = new TextField(theme, @"C:\Folder\file");
+        _kind.Items.AddRange(new object[] { "Website", "File", "Folder", "Email" });
+        _url = new TextField(theme, BookmarkCues.Address(BookmarkKind.Web));
+        _path = new TextField(theme, BookmarkCues.Address(BookmarkKind.File));
         _browse = new QuietButton { Label = "Browse", Theme = theme, Width = 96, Height = 34 };
-        _email = new TextField(theme, "name@example.com");
+        _email = new TextField(theme, BookmarkCues.Address(BookmarkKind.Email));
         _subject = new TextField(theme, "Subject");
         _body = new TextField(theme, "Message", multiline: true);
         _copy = new CheckBox { Text = "Show copy button", ForeColor = theme.Ink, BackColor = theme.Page, AutoSize = true };
@@ -325,7 +365,14 @@ internal sealed class BookmarkEditor : Form
         _group = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
         _subgroup = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
         _newGroup = new TextField(theme, "New group name");
-        _error = new Label { ForeColor = Color.FromArgb(176, 64, 80), AutoSize = false, Height = 32 };
+        _error = new Label
+        {
+            ForeColor = Color.FromArgb(176, 64, 80),
+            BackColor = theme.Page,
+            AutoSize = false,
+            AutoEllipsis = false,
+            UseMnemonic = false
+        };
         var x = 18;
         foreach (var color in new[] { "none" }.Concat(PaletteColors.Highlights))
         {
@@ -339,10 +386,17 @@ internal sealed class BookmarkEditor : Form
             _swatches.Add(swatch);
             x += 30;
         }
-        _kind.SelectedIndexChanged += (_, _) => { if (_uiReady) Reflow(); };
+        _kind.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_uiReady) return;
+            ApplyCues();
+            ApplyAutoTitle();
+            Reflow();
+        };
         _space.SelectedIndexChanged += (_, _) => { if (_uiReady) FillGroups(); };
         _group.SelectedIndexChanged += (_, _) => { if (_uiReady) FillSubgroups(); };
         _browse.Click += (_, _) => Browse();
+        _path.Box.TextChanged += (_, _) => ApplyAutoTitle();
         FillSpaces(spaceId);
         if (existing == null)
         {
@@ -354,8 +408,9 @@ internal sealed class BookmarkEditor : Form
             _title.Box.Text = existing.Title;
             _kind.SelectedIndex = existing.Kind switch
             {
-                BookmarkKind.File or BookmarkKind.Folder => 1,
-                BookmarkKind.Email => 2,
+                BookmarkKind.File => 1,
+                BookmarkKind.Folder => 2,
+                BookmarkKind.Email => 3,
                 _ => 0
             };
             _url.Box.Text = existing.Url;
@@ -370,7 +425,7 @@ internal sealed class BookmarkEditor : Form
             swatch.Selected = swatch.ColorName == (_highlight ?? "none");
         SelectGroup(groupId, subgroupId);
         _cancel = new QuietButton { Label = "Cancel", Theme = theme, DialogResult = DialogResult.Cancel, Width = 96, Height = 34 };
-        _save = new QuietButton { Label = "Save", Primary = true, Theme = theme, Width = 96, Height = 34 };
+        _save = new QuietButton { Label = "Save", Primary = true, Outlined = true, ShowTick = true, Theme = theme, Width = 96, Height = 34 };
         _newGroupButton = new QuietButton { Label = "+ New group", Theme = theme, Width = 130, Height = 28 };
         _newSubgroupButton = new QuietButton { Label = "+ New subgroup", Theme = theme, Width = 140, Height = 28 };
         _deleteButton = null;
@@ -405,6 +460,7 @@ internal sealed class BookmarkEditor : Form
             if (string.IsNullOrEmpty(groupId))
             {
                 _error.Text = "Choose a group first.";
+                Reflow();
                 return;
             }
             if (CreateSubgroup == null) return;
@@ -466,8 +522,10 @@ internal sealed class BookmarkEditor : Form
         if (error != null)
         {
             _error.Text = error;
+            Reflow();
             return;
         }
+        _error.Text = "";
         var newName = _makingGroup ? _newGroup.Box.Text.Trim() : "";
         Result = new BookmarkRequest
         {
@@ -483,9 +541,34 @@ internal sealed class BookmarkEditor : Form
     private BookmarkKind Kind() => _kind.SelectedIndex switch
     {
         1 => BookmarkKind.File,
-        2 => BookmarkKind.Email,
+        2 => BookmarkKind.Folder,
+        3 => BookmarkKind.Email,
         _ => BookmarkKind.Web
     };
+
+    private void ApplyCues()
+    {
+        var kind = Kind();
+        _title.SetCue(BookmarkCues.Title(kind));
+        _url.SetCue(BookmarkCues.Address(BookmarkKind.Web));
+        _path.SetCue(BookmarkCues.Address(kind == BookmarkKind.Folder ? BookmarkKind.Folder : BookmarkKind.File));
+        _email.SetCue(BookmarkCues.Address(BookmarkKind.Email));
+    }
+
+    private void ApplyAutoTitle()
+    {
+        if (_applyingTitle || !_uiReady) return;
+        var kind = TitleFill.KindForPath(Kind(), _path.Box.Text);
+        var path = _path.Box.Text.Trim().Trim('"');
+        if (kind == BookmarkKind.File && path.Length > 0 && Directory.Exists(path))
+            kind = BookmarkKind.Folder;
+        var decision = TitleFill.Decide(_title.Box.Text, _autoTitle, path, kind);
+        if (!decision.Replace) return;
+        _applyingTitle = true;
+        _autoTitle = decision.Title.Length == 0 ? null : decision.Title;
+        _title.Box.Text = decision.Title;
+        _applyingTitle = false;
+    }
 
     private void Browse()
     {
@@ -594,7 +677,7 @@ internal sealed class BookmarkEditor : Form
             _ => DialogField.Website
         };
         var width = Math.Max(320, (int)Math.Round(520 * scale));
-        var slots = BookmarkDialogLayout.Measure(scale, width, field);
+        var slots = BookmarkDialogLayout.Measure(scale, width, field, string.IsNullOrWhiteSpace(_error.Text) ? null : _error.Text);
         var map = slots.ToDictionary(slot => slot.Name, slot => slot.Bounds);
         void Put(Control control, string name, bool show)
         {
@@ -612,9 +695,11 @@ internal sealed class BookmarkEditor : Form
         _addressCaption.Text = kind switch
         {
             BookmarkKind.Email => "Email",
-            BookmarkKind.File or BookmarkKind.Folder => "File URL",
+            BookmarkKind.Folder => "Folder",
+            BookmarkKind.File => "File",
             _ => "URL"
         };
+        ApplyCues();
         _helper.Text = kind switch
         {
             BookmarkKind.Email => "Opens in your mail app.",
@@ -625,7 +710,9 @@ internal sealed class BookmarkEditor : Form
         _newGroupButton.Label = "+";
         _newSubgroupButton.Label = "+";
         Text = _editing ? "Edit Bookmark" : "Add Bookmark";
+        Put(_error, "error", !string.IsNullOrWhiteSpace(_error.Text));
         Put(_subtitle, "subtitle", true);
+        Put(_kindCaption, "kindLabel", true);
         Put(_kind, "segment", true);
         Put(_addressCaption, "addressLabel", true);
         Put(_url, "address", field == DialogField.Website);
@@ -637,8 +724,6 @@ internal sealed class BookmarkEditor : Form
         Put(_body, "body", field == DialogField.Email);
         Put(_titleCaption, "titleLabel", true);
         Put(_title, "title", true);
-        Put(_kindCaption, "kindLabel", true);
-        Put(_kind, "kind", true);
         for (var i = 0; i < _swatches.Count; i++)
             _swatches[i].Visible = false;
         var colors = new[] { "blue", "red", "green", "yellow", "purple", "orange" };
