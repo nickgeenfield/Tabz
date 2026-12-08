@@ -1,9 +1,9 @@
-# Tabz 1.5
+# Tabz 1.6
 
 Portable bookmark launchpad for Windows. .NET 8 WinForms. No installer.
 
 **Author:** Nick Greenfield  
-**Version:** 1.5  
+**Version:** 1.6  
 **Licence:** GPL-3.0-or-later
 
 ## What it does
@@ -13,18 +13,18 @@ Portable bookmark launchpad for Windows. .NET 8 WinForms. No installer.
 3. **Flow** wraps a group's bookmarks across the width of the board. Turn it on for one group, or for the whole space, from the right-click menu or the Flow icon in the mode pill.
 4. Four modes sit in that pill: **View** opens a bookmark, **Edit** changes it, **Drag & Drop** rearranges it, and **Select** marks several at once. **Lock** keeps the current mode after an action. **Delete** removes the selected bookmark, or every selected bookmark in Select mode, and can be undone. It does nothing while you are typing in a text box.
 5. Right-click a bookmark or a group and choose **Colour** to set a colour blob, or **No colour**. The same blobs stay in Rename.
-6. Website bookmarks can show **favicons**, or plain glyphs. Files, folders, and email shortcuts are first-class bookmarks.
+6. Website bookmarks can show **favicons**, or plain glyphs. A file shows the Windows icon for its type, and a folder shows the Windows folder icon. Email shortcuts keep their envelope.
 7. **Dropbox backup** can mirror `tabz-data.json` and keep 30 days of dated snapshots.
 8. **Settings** uses one card per section (appearance, bookmarks, groups, window, backup, data). Each card has a reset icon that restores only that section. Light and dark themes are both supported. The panel scrolls vertically.
 9. **Add Bookmark** asks for the link type first, then the address, then the title. Placeholder text is dimmed, and it changes with the link type. A file or folder with an empty title takes its name from the path. **Save Bookmark**, **Create Bookmark**, and the Settings **Close** button are outlined pills in the Windows accent colour, with grey text.
 
 ## Install
 
-1. Download `Tabz.exe` (or unzip `Tabz-v1.5.zip`, which contains `Tabz.exe` and a short `README.txt`).
+1. Download `Tabz.exe` (or unzip `Tabz-v1.6.zip`, which contains `Tabz.exe` and a short `README.txt`).
 2. Put `Tabz.exe` in any folder and run it. There is no installer.
 3. The board is stored in `tabz-data.json` beside `Tabz.exe`. Favicons are cached in `favicons/` next to that file.
 
-`Tabz-v1.5.zip` is 66,298,671 bytes. SHA-256 `9fb0b821ae21d18b13cecaa5a8c196e0a3c7eba58403a39479fdedbdac24efaf`.
+`Tabz-v1.6.zip` is 66,302,592 bytes. SHA-256 `a7e892b6a6c78cb5de253b0fb25e370071686be1149f03e8a05bba872fb68435`.
 
 ## Upgrade
 

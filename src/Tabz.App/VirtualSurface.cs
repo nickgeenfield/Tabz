@@ -331,9 +331,14 @@ internal sealed class VirtualSurface : Control
             var bookmark = FindBookmark(glyph.Id);
             var icon = new Rectangle(rect.X + 8, rect.Y + (rect.Height - 16) / 2, 16, 16);
             var mode = _mode.Desk.Appearance.Icons;
-            var favicon = bookmark != null && BookmarkIcons.DrawFavicon(mode) ? _mode.Desk.PeekFavicon(bookmark.Url) : null;
-            if (favicon != null) g.DrawImage(favicon, icon);
-            else if (bookmark != null) Icons.Draw(g, icon, Icons.For(bookmark), theme.Muted, 1.4f);
+            var shell = bookmark != null && BookmarkArt.TryDrawShell(g, icon, bookmark.Kind, bookmark.Path, DeviceDpi, this);
+            var favicon = !shell && bookmark != null && BookmarkIcons.DrawFavicon(mode) ? _mode.Desk.PeekFavicon(bookmark.Url) : null;
+            if (!shell && favicon != null)
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(favicon, icon);
+            }
+            else if (!shell && bookmark != null) Icons.Draw(g, icon, Icons.For(bookmark), theme.Muted, 1.4f);
             var copy = hot > 0.4f || (_mode.Desk.Appearance.ShowCopyButtons);
             if (copy)
             {
@@ -342,7 +347,7 @@ internal sealed class VirtualSurface : Control
                 if (art != null) g.DrawImage(art, box);
             }
             TextRenderer.DrawText(g, glyph.Text, theme.Ui, new Rectangle(icon.Right + 8, rect.Y, Math.Max(8, rect.Width - 56), rect.Height), theme.Ink, Ui.TextFlags);
-            if (bookmark != null && favicon == null && BookmarkIcons.FetchFavicon(mode, bookmark.Kind))
+            if (bookmark != null && !shell && favicon == null && BookmarkIcons.FetchFavicon(mode, bookmark.Kind))
                 _mode.Desk.WantFavicon(bookmark.Url, this, _ => { });
             return;
         }

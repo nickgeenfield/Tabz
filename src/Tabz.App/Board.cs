@@ -149,13 +149,14 @@ internal sealed class PillControl : Control
         g.DrawPath(pen, path);
         var icon = theme.IconSize;
         var iconRect = new Rectangle(8, (Height - icon) / 2, icon, icon);
-        var favicon = BookmarkIcons.DrawFavicon(_desk.Appearance.Icons) ? Favicon : null;
-        if (favicon != null)
+        var shell = BookmarkArt.TryDrawShell(g, iconRect, _bookmark.Kind, _bookmark.Path, DeviceDpi, this);
+        var favicon = !shell && BookmarkIcons.DrawFavicon(_desk.Appearance.Icons) ? Favicon : null;
+        if (!shell && favicon != null)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(favicon, iconRect);
         }
-        else Icons.Draw(g, iconRect, Icons.For(_bookmark), theme.Muted, 1.2f);
+        else if (!shell) Icons.Draw(g, iconRect, Icons.For(_bookmark), theme.Muted, 1.2f);
         var right = Width - 10;
         if (ShowsCopy)
         {

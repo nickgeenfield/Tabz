@@ -101,8 +101,8 @@ public class Build9Tests
         Assert.Equal("Tabz", AboutCopy.Name);
         Assert.Equal("Portable desktop bookmark launchpad for Windows.", AboutCopy.Summary);
         Assert.Equal("© 2026 N E Greenfield", AboutCopy.Copyright);
-        Assert.Equal("Version 1.5", AboutCopy.VersionLine);
-        Assert.Equal("1.5", AboutCopy.InformationalVersion);
-        Assert.Equal("1.5.0.0", AboutCopy.AssemblyVersion);
+        Assert.Equal("Version 1.6", AboutCopy.VersionLine);
+        Assert.Equal("1.6", AboutCopy.InformationalVersion);
+        Assert.Equal("1.6.0.0", AboutCopy.AssemblyVersion);
     }
 }

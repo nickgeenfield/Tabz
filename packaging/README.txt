@@ -1,4 +1,4 @@
-Tabz Version 1.5
+Tabz Version 1.6
 Portable bookmark launchpad for 64-bit Windows. No installer.
 
 Unzip this folder anywhere and run Tabz.exe.
@@ -17,7 +17,7 @@ Styling covers system, light, and dark, font size, square or rounded corners, un
 
 The folder button imports browser HTML. A browser file asks whether to use the current space or a new space, then reports how many bookmarks were actually added. Tabz's own HTML opens on the space that received them. The same menu exports and imports a JSON backup, opens templates, and can clear the data.
 
-Files and folders open directly. The file picker can choose .url and .lnk shortcuts. Right-click the board, a bookmark, a group, or a space pill for the usual actions.
+Files and folders open directly. On the board, a file shows the Windows icon for its type (a picture, a document, a spreadsheet, a PDF, and so on) and a folder shows the Windows folder icon, including when the file is not on this machine. If Windows has no icon for it, Tabz draws the plain glyph instead. Websites still use favicons, and email shortcuts keep the envelope. The file picker can choose .url and .lnk shortcuts. Right-click the board, a bookmark, a group, or a space pill for the usual actions.
 
 Dropbox backup copies tabz-data.json into the folder you choose and keeps a daily snapshot named like 2026.12.01 tabz-data.json for 30 days. If Dropbox is installed, Tabz looks in D:\Dropbox and then your user profile.
 

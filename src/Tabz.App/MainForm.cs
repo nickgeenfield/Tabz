@@ -496,6 +496,7 @@ internal sealed class MainForm : Form, IDesk
         _tray.Visible = false;
         _tray.Dispose();
         _favicons.Dispose();
+        ShellIconCache.Shared.Dispose();
         foreach (var palette in _owned) palette.Dispose();
         base.OnFormClosed(e);
     }

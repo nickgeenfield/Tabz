@@ -122,14 +122,18 @@ internal sealed class SearchForm : Form
         var selected = (e.State & DrawItemState.Selected) != 0;
         using var back = new SolidBrush(selected ? _theme.Hover : _theme.Pill);
         e.Graphics.FillRectangle(back, e.Bounds);
-        var kind = hit.Kind switch
+        var slot = new Rectangle(e.Bounds.Left + 8, e.Bounds.Top + 16, 16, 16);
+        if (!BookmarkArt.TryDrawShell(e.Graphics, slot, hit.Kind, hit.Target, DeviceDpi, this))
         {
-            BookmarkKind.File => IconKind.File,
-            BookmarkKind.Folder => IconKind.Folder,
-            BookmarkKind.Email => IconKind.Mail,
-            _ => IconKind.Globe
-        };
-        Icons.Draw(e.Graphics, new Rectangle(e.Bounds.Left + 8, e.Bounds.Top + 16, 16, 16), kind, _theme.Muted, 1.2f);
+            var kind = hit.Kind switch
+            {
+                BookmarkKind.File => IconKind.File,
+                BookmarkKind.Folder => IconKind.Folder,
+                BookmarkKind.Email => IconKind.Mail,
+                _ => IconKind.Globe
+            };
+            Icons.Draw(e.Graphics, slot, kind, _theme.Muted, 1.2f);
+        }
         TextRenderer.DrawText(e.Graphics, hit.Title, Font, new Rectangle(e.Bounds.Left + 32, e.Bounds.Top + 4, e.Bounds.Width - 40, 22), _theme.Ink, Ui.TextFlags);
         var where = hit.SpaceName + "  ·  " + hit.GroupName + (hit.SubgroupName == null ? "" : "  ·  " + hit.SubgroupName) + "  ·  " + hit.Subtitle;
         TextRenderer.DrawText(e.Graphics, where, _small!, new Rectangle(e.Bounds.Left + 32, e.Bounds.Top + 24, e.Bounds.Width - 40, 18), _theme.Muted, Ui.TextFlags);
